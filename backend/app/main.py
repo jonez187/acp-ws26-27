@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 
 from app.config import get_db_path
 from app.database import check_db, create_db_engine, init_db
+from app.routers import profile
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
@@ -26,6 +27,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="AI Running Coach API", lifespan=lifespan)
+    app.include_router(profile.router)
 
     @app.get("/api/health")
     def health(request: Request) -> dict[str, str]:
