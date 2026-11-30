@@ -35,6 +35,7 @@ def make_fit(
     laps: list[tuple[int, float, float, int]] | None = None,
     pauses: list[tuple[int, int | None]] | None = None,
     with_position: bool = False,
+    workout_name: str | None = None,
 ) -> bytes:
     """Minimale FIT-Datei. Mehrere Sessions beginnen jeweils einen Tag später.
 
@@ -42,6 +43,9 @@ def make_fit(
     """
     first = int((start - _FIT_EPOCH).total_seconds())
     body = _fit_message(0, 0, [(0, 0x00, "B", file_type)])
+    if workout_name is not None:
+        text = workout_name.encode() + b"\0"
+        body += _fit_message(5, 26, [(8, 0x07, f"{len(text)}s", text)])
     for index, hr in enumerate(record_hrs):
         fields = [(253, 0x86, "I", first + index), (3, 0x02, "B", hr)]
         if with_position:
@@ -92,12 +96,14 @@ def make_gpx(
     start: datetime = START,
     with_time: bool = True,
     new_segment_at: int | None = None,
+    name: str | None = None,
 ) -> bytes:
     """GPX-Track nach Norden. Punkt: (Sekunde, Meter seit Start, Herzfrequenz)."""
     if points is None:
         points = [(second, second * 3, 150) for second in range(601)]
     xml = '<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" '
     xml += 'xmlns:ns3="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk>'
+    xml += f"<name>{name}</name>" if name is not None else ""
     xml += f"<type>{sport}</type><trkseg>" if sport is not None else "<trkseg>"
     for index, (second, meters, hr) in enumerate(points):
         if index == new_segment_at:

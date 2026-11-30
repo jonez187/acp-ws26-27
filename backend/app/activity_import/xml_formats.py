@@ -15,6 +15,7 @@ from app.activity_import.types import (
     ParsedActivity,
     build_run,
     classify_sport,
+    clean_name,
     finite,
     positive,
     to_utc,
@@ -64,6 +65,7 @@ def parse_gpx(content: bytes) -> list[ParsedActivity]:
             avg_hr=summary.avg_hr,
             distance_estimated=True,
             details=_gpx_details(summary),
+            name=clean_name(next((name for track in tracks if (name := _text(track, "name"))), None)),
         )
     ]
 

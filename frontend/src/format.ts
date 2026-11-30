@@ -7,6 +7,8 @@ const kilometerFormat = new Intl.NumberFormat('de-DE', {
 })
 
 const numberFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
+const weekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long' })
+const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: 'numeric', minute: '2-digit' })
 const dayMonthFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
 
 /** Kurz für Tabellen: "28.11.26" */
@@ -42,8 +44,20 @@ export function formatNumber(value: number): string {
 }
 
 /** 332 → "5:32 /km" */
-export function formatPace(secondsPerKm: number, withUnit = true): string {
-  return formatDuration(secondsPerKm) + (withUnit ? ' /km' : '')
+export function formatPace(secondsPerKm: number): string {
+  return `${formatDuration(secondsPerKm)} /km`
+}
+
+/** "Samstag, 28.11., 11:17 Uhr" */
+export function formatWeekdayTime(iso: string): string {
+  const date = new Date(iso)
+  const day = `${weekdayFormat.format(date)}, ${dayMonthFormat.format(date)}`
+  return `${day.replace(/\.?$/, '.')}, ${timeFormat.format(date)} Uhr`
+}
+
+/** Unter einer Stunde "38:10 min", sonst "1:27 h" */
+export function formatDurationShort(seconds: number): string {
+  return Math.round(seconds) < 3600 ? `${formatDuration(seconds)} min` : formatHours(seconds)
 }
 
 /** 12000 → "3:20 h", auf Minuten gerundet */

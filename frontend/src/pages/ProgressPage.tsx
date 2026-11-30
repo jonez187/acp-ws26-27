@@ -1,25 +1,20 @@
 import { useEffect, useState } from 'react'
-import { fetchActivities, type Activity } from '../api/activities'
 import { fetchDashboard, type Dashboard } from '../api/dashboard'
 import KeyFigures from '../components/KeyFigures'
-import RunList from '../components/RunList'
 import WeekChart from '../components/WeekChart'
 import { formatWeekRange } from '../format'
 import { hrefFor } from '../routing'
 
-type LoadState =
-  | { kind: 'loading' }
-  | { kind: 'error' }
-  | { kind: 'ready'; dashboard: Dashboard; runs: Activity[] }
+type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; dashboard: Dashboard }
 
-function DashboardPage() {
+function ProgressPage() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([fetchDashboard(controller.signal), fetchActivities(controller.signal)])
-      .then(([dashboard, runs]) => setState({ kind: 'ready', dashboard, runs }))
+    fetchDashboard(controller.signal)
+      .then((dashboard) => setState({ kind: 'ready', dashboard }))
       .catch(() => {
         if (!controller.signal.aborted) setState({ kind: 'error' })
       })
@@ -35,7 +30,7 @@ function DashboardPage() {
 
   return (
     <>
-      <h1>Dashboard</h1>
+      <h1>Fortschritt</h1>
 
       {state.kind === 'loading' && (
         <p className="subtitle" role="status">
@@ -65,7 +60,7 @@ function DashboardPage() {
       {state.kind === 'ready' && state.dashboard.run_count > 0 && currentWeek && (
         <>
           <p className="subtitle">
-            Diese Woche · KW {currentWeek.iso_week} · {formatWeekRange(currentWeek.start)}
+            Diese Woche, KW {currentWeek.iso_week}, {formatWeekRange(currentWeek.start)}
           </p>
           <KeyFigures
             week={currentWeek}
@@ -74,11 +69,8 @@ function DashboardPage() {
           />
           <section className="card dashboard-section">
             <h2>Umfang pro Woche</h2>
-            <p className="hint">Kilometer pro Kalenderwoche, die laufende Woche ist heller</p>
+            <p className="hint">Kilometer pro Kalenderwoche, die laufende Woche ist dunkler</p>
             <WeekChart weeks={state.dashboard.weeks} />
-          </section>
-          <section className="card dashboard-section">
-            <RunList runs={state.runs} />
           </section>
         </>
       )}
@@ -86,4 +78,4 @@ function DashboardPage() {
   )
 }
 
-export default DashboardPage
+export default ProgressPage

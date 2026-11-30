@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.activity_import.archive import ActivityFile, unpack
 from app.activity_import.fit import parse_fit
+from app.activity_import.route import route_from_details
 from app.activity_import.types import ImportFileError, ParsedActivity
 from app.activity_import.xml_formats import parse_gpx, parse_tcx
 from app.models import Activity, ActivityDetailsRecord
@@ -87,12 +88,16 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
             session.flush()
             saved.append(run)
         activity_ids.append(activity.id)
-        # Gilt für neue Läufe und für solche, die vor der Speicherung von Dateiname
-        # und Messpunkten importiert wurden: Sie werden beim erneuten Import ergänzt.
+        # Gilt für neue Läufe und für solche, bei denen diese Angaben noch fehlen, weil
+        # sie früher importiert wurden: Sie werden beim erneuten Import ergänzt.
         if activity.source_filename is None:
             activity.source_filename = filename
+        if activity.name is None:
+            activity.name = run.name
         if run.details and session.get(ActivityDetailsRecord, activity.id) is None:
-            session.add(ActivityDetailsRecord(activity_id=activity.id, data=run.details.to_json()))
+            data = run.details.to_json()
+            session.add(ActivityDetailsRecord(activity_id=activity.id, data=data))
+            activity.route = route_from_details(data)
             session.flush()
             details_added = True
     session.commit()

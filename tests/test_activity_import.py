@@ -284,6 +284,8 @@ def test_activity_list(client: TestClient) -> None:
     assert runs[1] == {
         "id": older["activity_ids"][0],
         "source_filename": "b.fit",
+        "title": None,
+        "route": None,
         "start_time": "2026-10-01T08:00:00Z",
         "distance_m": 10_000,
         "distance_estimated": False,

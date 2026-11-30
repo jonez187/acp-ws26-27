@@ -1,23 +1,23 @@
 import Header from './components/Header'
-import DashboardPage from './pages/DashboardPage'
+import ActivitiesPage from './pages/ActivitiesPage'
 import ImportPage from './pages/ImportPage'
-import PlaceholderPage from './pages/PlaceholderPage'
 import ProfilePage from './pages/ProfilePage'
-import StartPage from './pages/StartPage'
+import ProgressPage from './pages/ProgressPage'
+import TodayPage from './pages/TodayPage'
 import { useRoute, type Route } from './routing'
 
 function renderPage(route: Route) {
   switch (route) {
-    case 'start':
-      return <StartPage />
-    case 'profil':
-      return <ProfilePage />
+    case 'heute':
+      return <TodayPage />
+    case 'aktivitaeten':
+      return <ActivitiesPage />
+    case 'fortschritt':
+      return <ProgressPage />
     case 'import':
       return <ImportPage />
-    case 'dashboard':
-      return <DashboardPage />
-    case 'coach':
-      return <PlaceholderPage title="Coach" />
+    case 'profil':
+      return <ProfilePage />
   }
 }
 

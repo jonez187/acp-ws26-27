@@ -8,9 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activity_import.service import import_upload
+from app.activity_import.types import clean_name
 from app.database import SessionDep
 from app.models import Activity
-from app.schemas import ActivityData, ImportResult
+from app.schemas import ActivityData, ActivityUpdate, ImportResult
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
 
@@ -50,3 +51,16 @@ def read_activities(session: SessionDep) -> list[ActivityData]:
     """Alle gespeicherten Läufe, die neuesten zuerst."""
     activities = session.scalars(select(Activity).order_by(Activity.start_time.desc()))
     return [ActivityData.model_validate(activity) for activity in activities]
+
+
+@router.patch("/{activity_id}")
+def rename_activity(
+    activity_id: int, data: ActivityUpdate, session: SessionDep
+) -> ActivityData:
+    """Ändert den Namen. Der Name aus der Datei bleibt dabei erhalten."""
+    activity = session.get(Activity, activity_id)
+    if activity is None:
+        raise HTTPException(404, "Diesen Lauf gibt es nicht.")
+    activity.custom_name = clean_name(data.title)
+    session.commit()
+    return ActivityData.model_validate(activity)

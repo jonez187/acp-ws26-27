@@ -65,7 +65,7 @@ uvicorn app.main:app --reload
 npm run dev
 ```
 
-Danach http://localhost:5173 öffnen. Unter „Systemstatus“ sollten Backend und Datenbank mit „ok“ angezeigt werden.
+Danach http://localhost:5173 öffnen. Ob Backend und Datenbank laufen, zeigt http://127.0.0.1:8000/api/health.
 
 - Das Backend läuft auf http://127.0.0.1:8000, die API-Doku liegt unter http://127.0.0.1:8000/docs.
 - Das Frontend leitet alle Anfragen an `/api` an das Backend weiter.

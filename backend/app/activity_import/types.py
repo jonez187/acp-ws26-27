@@ -29,6 +29,8 @@ class ParsedActivity:
     # Anzeigename, wenn es kein Lauf ist (z. B. "Radfahren").
     sport_label: str = ""
     details: ActivityDetails | None = None
+    # Name aus der Datei, z. B. des Trainings.
+    name: str | None = None
 
 
 # Sportarten in den Schreibweisen der verschiedenen Formate und Apps.
@@ -66,6 +68,15 @@ def to_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+MAX_NAME_LENGTH = 100
+
+
+def clean_name(value: object) -> str | None:
+    """Einzeiliger Name in begrenzter Länge oder None, wenn nichts übrig bleibt."""
+    text = "".join(char if char.isprintable() else " " for char in str(value or ""))
+    return " ".join(text.split())[:MAX_NAME_LENGTH].rstrip() or None
+
+
 def finite(value: object) -> float | None:
     """Zahl oder None. Fängt auch fehlende Werte, NaN und Unendlich ab."""
     try:
@@ -91,6 +102,7 @@ def build_run(
     avg_hr: float | None,
     distance_estimated: bool = False,
     details: ActivityDetails | None = None,
+    name: str | None = None,
 ) -> ParsedActivity:
     """Baut einen Lauf zusammen und lehnt unbrauchbare Werte ab."""
     distance_m = positive(distance_m)
@@ -112,4 +124,5 @@ def build_run(
         distance_estimated=distance_estimated,
         # Dateien ohne Messpunkte und Runden enthalten keine Details.
         details=details if details and (details.points or details.laps) else None,
+        name=name,
     )
