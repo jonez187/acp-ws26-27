@@ -14,6 +14,7 @@ from app.activity_import.types import (
     ParsedActivity,
     build_run,
     classify_sport,
+    clean_name,
     finite,
     positive,
     to_utc,
@@ -21,7 +22,7 @@ from app.activity_import.types import (
 
 _DAMAGED = "Die Datei ist beschädigt oder keine gültige FIT-Datei."
 _SEMICIRCLES_TO_DEGREES = 180 / 2**31
-_NEEDED_MESSAGES = ("session", "lap", "record", "event")
+_NEEDED_MESSAGES = ("session", "lap", "record", "event", "workout")
 
 _Messages = dict[str, list[fitdecode.FitDataMessage]]
 
@@ -82,7 +83,16 @@ def _parse_session(session: fitdecode.FitDataMessage, messages: _Messages) -> Pa
         avg_hr=positive(_value(session, "avg_heart_rate"))
         or (fmean(heart_rates) if heart_rates else None),
         details=details,
+        name=_workout_name(messages),
     )
+
+
+def _workout_name(messages: _Messages) -> str | None:
+    """Name des auf der Uhr gestarteten Trainings, z. B. "4x4 vo2Max"."""
+    # Bei mehreren Aktivitäten in einer Datei ist unklar, zu welcher er gehört.
+    if len(messages["workout"]) != 1 or len(messages["session"]) != 1:
+        return None
+    return clean_name(_value(messages["workout"][0], "wkt_name"))
 
 
 def _value(message: fitdecode.FitDataMessage, field: str) -> Any:

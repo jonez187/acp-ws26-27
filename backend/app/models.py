@@ -5,7 +5,7 @@ import zlib
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, Dialect, ForeignKey, LargeBinary
+from sqlalchemy import JSON, DateTime, Dialect, ForeignKey, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -71,6 +71,16 @@ class Activity(Base):
     distance_estimated: Mapped[bool]
     # None bei Läufen, die vor Einführung dieser Spalte importiert wurden.
     source_filename: Mapped[str | None]
+    # Name aus der Datei und der selbst vergebene, der Vorrang hat.
+    name: Mapped[str | None]
+    custom_name: Mapped[str | None]
+    # Streckenform, siehe app/activity_import/route.py. None: noch nicht berechnet oder
+    # keine Messpunkte. Leer: Messpunkte ohne GPS.
+    route: Mapped[list[tuple[float, float]] | None] = mapped_column(JSON(none_as_null=True))
+
+    @property
+    def title(self) -> str | None:
+        return self.custom_name or self.name
 
 
 class ActivityDetailsRecord(Base):

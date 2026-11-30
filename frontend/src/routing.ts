@@ -1,17 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
-/** Seiten der Anwendung in der Reihenfolge der Navigation. */
+/** Hauptseiten in der Reihenfolge der Navigation. */
 export const NAV_ITEMS = [
-  { route: 'profil', label: 'Profil' },
-  { route: 'import', label: 'Import' },
-  { route: 'dashboard', label: 'Dashboard' },
-  { route: 'coach', label: 'Coach' },
+  { route: 'heute', label: 'Heute' },
+  { route: 'aktivitaeten', label: 'Aktivitäten' },
+  { route: 'fortschritt', label: 'Fortschritt' },
 ] as const
 
-export type Route = 'start' | (typeof NAV_ITEMS)[number]['route']
+export type Route = (typeof NAV_ITEMS)[number]['route'] | 'import' | 'profil'
+
+const ROUTES: Route[] = [...NAV_ITEMS.map((item) => item.route), 'import', 'profil']
+
+/** Sobald es den Coach gibt (US-09), startet die App mit "heute". */
+export const START_ROUTE: Route = 'aktivitaeten'
 
 export function hrefFor(route: Route): string {
-  return route === 'start' ? '#/' : `#/${route}`
+  return `#/${route}`
 }
 
 export function navigateTo(route: Route): void {
@@ -20,7 +24,7 @@ export function navigateTo(route: Route): void {
 
 export function currentRoute(): Route {
   const name = window.location.hash.replace(/^#\/?/, '')
-  return NAV_ITEMS.find((item) => item.route === name)?.route ?? 'start'
+  return ROUTES.find((route) => route === name) ?? START_ROUTE
 }
 
 function subscribe(onChange: () => void): () => void {

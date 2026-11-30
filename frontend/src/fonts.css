@@ -1,0 +1,16 @@
+/* Schriften liegen im Projekt, damit die App nichts von fremden Servern lädt.
+   Beide stehen unter der SIL Open Font License, siehe fonts/. */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('./fonts/bricolage-grotesque.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/instrument-sans.woff2') format('woff2');
+}

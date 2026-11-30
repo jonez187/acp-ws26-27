@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.activity_import.types import MAX_NAME_LENGTH
+
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
 ExperienceLevel = Literal["beginner", "intermediate", "advanced"]
 # strict: nur echte Ganzzahlen, kein stillschweigendes Umwandeln von z. B. "4".
@@ -39,6 +41,8 @@ class ActivityData(BaseModel):
 
     id: int
     source_filename: str | None
+    # Selbst vergebener Name, sonst der aus der Datei.
+    title: str | None
     start_time: datetime
     distance_m: float
     distance_estimated: bool
@@ -46,6 +50,13 @@ class ActivityData(BaseModel):
     elapsed_time_s: float
     avg_pace_s_per_km: float
     avg_hr: int | None
+    # Streckenform in einem Quadrat von 100 x 100, ohne Koordinaten.
+    route: list[tuple[float, float]] | None
+
+
+class ActivityUpdate(BaseModel):
+    # Leer: zurück zum Namen aus der Datei.
+    title: Annotated[str, Field(max_length=MAX_NAME_LENGTH)]
 
 
 class WeekData(BaseModel):
