@@ -699,3 +699,188 @@ fieldset.plain,
     color: var(--error);
   }
 }
+
+/* Dashboard */
+
+.key-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.key-figure {
+  padding: 18px 20px;
+}
+
+.key-figure dt,
+.key-figure .note {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.key-figure .value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.key-figure .note a {
+  color: var(--accent-strong);
+}
+
+.dashboard-section {
+  margin-top: 20px;
+}
+
+.dashboard-section h2 {
+  margin-bottom: 2px;
+}
+
+.empty-state {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.week-chart {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-chart li {
+  position: relative;
+  border-radius: 8px;
+}
+
+.week-chart .plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 200px;
+  /* Platz für die Zahl über dem höchsten Balken */
+  padding-top: 24px;
+  border-bottom: 1px solid var(--border-control);
+}
+
+.week-chart .bar {
+  flex: none;
+  width: min(24px, 60%);
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+
+.week-chart .current .bar {
+  background: #7f97e3;
+}
+
+.week-chart li:hover .bar,
+.week-chart li:focus-visible .bar {
+  background: var(--accent-strong);
+}
+
+.week-chart .bar-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.week-chart .tick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.week-chart .tick-note {
+  font-size: 0.75rem;
+}
+
+.chart-tooltip {
+  position: absolute;
+  bottom: calc(100% - 20px);
+  left: 50%;
+  z-index: 1;
+  display: none;
+  flex-direction: column;
+  padding: 8px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  pointer-events: none;
+}
+
+.chart-tooltip strong {
+  color: var(--text);
+}
+
+.week-chart li:hover .chart-tooltip,
+.week-chart li:focus-visible .chart-tooltip {
+  display: flex;
+}
+
+/* Am Rand zeigt der Tooltip nach innen, damit er nicht abgeschnitten wird. */
+.week-chart li:nth-child(-n + 2) .chart-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.week-chart li:nth-last-child(-n + 2) .chart-tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.run-list {
+  margin-top: 10px;
+}
+
+@media (max-width: 860px) {
+  .key-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .key-figure {
+    padding: 12px 14px;
+  }
+
+  .key-figure .value {
+    font-size: 1.35rem;
+  }
+
+  .key-figure dt,
+  .key-figure .note {
+    font-size: 0.78rem;
+  }
+
+  .week-chart .plot {
+    height: 160px;
+  }
+
+  .week-chart .bar-value {
+    font-size: 0.72rem;
+  }
+
+  .week-chart .tick,
+  .week-chart .tick-note {
+    font-size: 0.65rem;
+  }
+
+  .data-table.run-list {
+    table-layout: auto;
+  }
+
+  .run-list .unit {
+    display: none;
+  }
+}

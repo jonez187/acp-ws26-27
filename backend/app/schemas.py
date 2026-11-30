@@ -1,6 +1,6 @@
 """Ein- und Ausgabeformate der API inklusive Validierung."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -46,3 +46,38 @@ class ActivityData(BaseModel):
     elapsed_time_s: float
     avg_pace_s_per_km: float
     avg_hr: int | None
+
+
+class WeekData(BaseModel):
+    """Eine Kalenderwoche, siehe app/dashboard.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    start: date
+    iso_week: int
+    distance_m: float
+    moving_time_s: float
+    run_count: int
+    run_days: int
+    is_current: bool
+
+
+class ComparisonData(BaseModel):
+    """Durchschnitt pro Woche über die letzten abgeschlossenen Wochen."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    week_count: int
+    distance_m: float
+    moving_time_s: float
+    run_count: float
+    pace_s_per_km: float | None
+
+
+class DashboardData(BaseModel):
+    run_count: int
+    # Geplante Lauftage aus dem Profil, None ohne Profil.
+    planned_days: int | None
+    # Älteste zuerst, die letzte ist die laufende Woche.
+    weeks: list[WeekData]
+    comparison: ComparisonData | None
