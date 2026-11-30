@@ -10,7 +10,7 @@ Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainin
 
 ## Geplante Funktionen
 
-- Import von Laufaktivitäten über FIT-Dateien
+- Import von Laufaktivitäten über FIT-, GPX- und TCX-Dateien (auch als ZIP oder GZ)
 - Übersicht über Trainingsumfang und Trainingsintensität
 - Analyse und Bewertung absolvierter Trainingseinheiten
 - Individuelle Empfehlungen für kommende Laufeinheiten
@@ -52,6 +52,8 @@ pip install -r requirements-dev.txt
 cd frontend
 npm install
 ```
+
+Nach einem `git pull` mit neuen Abhängigkeiten `pip install -r requirements-dev.txt` bzw. `npm install` erneut ausführen.
 
 ### Starten (je ein Befehl, zwei Terminals)
 
