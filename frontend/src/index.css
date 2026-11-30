@@ -22,6 +22,11 @@
   box-sizing: border-box;
 }
 
+/* Platz für die Scrollleiste freihalten, damit nichts springt, wenn sie erscheint. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
 }
@@ -331,6 +336,273 @@ fieldset.plain,
   border-color: var(--accent);
 }
 
+/* Import */
+
+.hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 44px 20px;
+  text-align: center;
+  background: var(--surface);
+  border: 2px dashed var(--border-control);
+  border-radius: 16px;
+}
+
+.drop-zone.dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-icon {
+  border-radius: 8px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  background: var(--accent-soft);
+}
+
+.drop-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.import-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 1.5em;
+  margin: 12px 0;
+}
+
+.import-progress progress {
+  flex: 1 1 200px;
+  accent-color: var(--accent);
+}
+
+.card-header,
+.import-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.import-footer {
+  margin-top: 20px;
+}
+
+.stored-runs {
+  margin-top: 20px;
+  padding: 0;
+}
+
+.stored-runs summary {
+  padding: 18px 32px;
+  border-radius: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stored-runs .data-table {
+  width: calc(100% - 64px);
+  margin: 0 32px 24px;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.button.small {
+  padding: 4px 12px;
+  font-size: 0.85rem;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.badge.imported {
+  color: #14613a;
+  background: #e3f3e9;
+}
+
+.badge.imported_with_note {
+  color: #7a4d00;
+  background: #fdf0d0;
+}
+
+.badge.skipped,
+.badge.waiting {
+  color: #4a4a46;
+  background: #ebebe8;
+}
+
+.badge.error {
+  background: #fde8e6;
+}
+
+/* Eine Zeile pro Lauf. Feste Breiten, damit die Spalten während des Imports nicht
+   springen. Den restlichen Platz bekommt der Name, der bei Bedarf gekürzt wird. */
+.data-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.data-table th {
+  padding: 8px 10px;
+  overflow: hidden;
+  font-size: 0.75rem;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--surface-muted);
+}
+
+.data-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.data-table .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.data-table .col-date,
+.data-table .col-distance {
+  width: 96px;
+}
+
+.data-table .col-duration {
+  width: 88px;
+}
+
+.data-table .col-status {
+  width: 36%;
+}
+
+.data-table .status-text {
+  white-space: normal;
+}
+
+/* Der Grund steht neben dem Status, damit die Zeile niedrig bleibt. */
+.data-table .status p {
+  display: inline;
+  margin-left: 6px;
+}
+
+.message-row {
+  display: none;
+}
+
+.status {
+  display: flex;
+  gap: 8px;
+}
+
+.status p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.status svg {
+  flex: none;
+  margin-top: 2px;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.status svg path {
+  fill: none;
+}
+
+.status svg circle {
+  stroke: none;
+}
+
+.status.waiting circle {
+  fill: #9a9a92;
+}
+
+.status.waiting strong,
+.status.uploading strong {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 3px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.status.imported circle {
+  fill: var(--ok);
+}
+
+.status.imported_with_note circle {
+  fill: #9a6200;
+}
+
+.status.skipped circle {
+  fill: #77776f;
+}
+
+.status.error circle {
+  fill: var(--error);
+}
+
 @media (max-width: 860px) {
   .with-sidebar {
     grid-template-columns: minmax(0, 1fr);
@@ -338,5 +610,92 @@ fieldset.plain,
 
   .card {
     padding: 20px;
+  }
+
+  .card.stored-runs {
+    padding: 0;
+  }
+
+  .stored-runs summary {
+    padding: 16px 20px;
+  }
+
+  .stored-runs .data-table {
+    width: calc(100% - 40px);
+    margin: 0 20px 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .card:has(> .data-table):not(.stored-runs) {
+    padding: 16px 12px;
+  }
+
+  .stored-runs .data-table {
+    width: calc(100% - 24px);
+    margin: 0 12px 12px;
+  }
+
+  .data-table {
+    font-size: 0.78rem;
+  }
+
+  .data-table th {
+    padding: 6px 4px;
+    font-size: 0.65rem;
+    letter-spacing: 0;
+  }
+
+  .data-table td {
+    padding: 6px 4px;
+  }
+
+  .data-table .col-date {
+    width: 62px;
+  }
+
+  .data-table .col-distance {
+    width: 58px;
+  }
+
+  .data-table .col-duration {
+    width: 54px;
+  }
+
+  .data-table .col-status {
+    width: 28px;
+  }
+
+  /* Vom Status bleibt das Symbol sichtbar, der Text ist für Screenreader da. Der
+     Grund steht bei Bedarf in einer eigenen Zeile darunter. */
+  .data-table .status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table .status-text p {
+    display: none;
+  }
+
+  .data-table .has-message td {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .message-row {
+    display: table-row;
+  }
+
+  .data-table .message-row td {
+    padding-top: 0;
+    color: var(--muted);
+    white-space: normal;
+  }
+
+  .data-table .message-row.error td {
+    color: var(--error);
   }
 }

@@ -1,0 +1,2 @@
+# Binärdateien nie als Text behandeln (Zeilenenden würden sie beschädigen)
+*.fit binary

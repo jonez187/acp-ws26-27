@@ -1,11 +1,48 @@
 """ORM-Modelle (Tabellen der SQLite-Datenbank)."""
 
+import json
+import zlib
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy import DateTime, Dialect, ForeignKey, LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 from app.database import Base
 
 # Der MVP kennt genau eine lokale Person, daher gibt es nur diese eine Zeile.
 PROFILE_ID = 1
+
+
+class UtcDateTime(TypeDecorator[datetime]):
+    """Zeitpunkt in UTC. SQLite kennt keine Zeitzonen, deshalb die Umwandlung."""
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None) if value else None
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        return value.replace(tzinfo=timezone.utc) if value else None
+
+
+class CompressedJson(TypeDecorator[dict[str, Any]]):
+    """JSON, komprimiert gespeichert. Messpunkte brauchen so nur einen Bruchteil des Platzes."""
+
+    impl = LargeBinary
+    cache_ok = True
+
+    def process_bind_param(self, value: dict[str, Any] | None, dialect: Dialect) -> bytes | None:
+        if value is None:
+            return None
+        return zlib.compress(json.dumps(value, separators=(",", ":"), allow_nan=False).encode())
+
+    def process_result_value(
+        self, value: bytes | None, dialect: Dialect
+    ) -> dict[str, Any] | None:
+        return json.loads(zlib.decompress(value)) if value is not None else None
 
 
 class Profile(Base):
@@ -15,3 +52,34 @@ class Profile(Base):
     goal: Mapped[str]
     experience_level: Mapped[str]
     running_days: Mapped[int]
+
+
+class Activity(Base):
+    """Ein importierter Lauf."""
+
+    __tablename__ = "activity"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    start_time: Mapped[datetime] = mapped_column(UtcDateTime, unique=True)
+    distance_m: Mapped[float]
+    # Zeit ohne Pausen und Gesamtzeit inklusive Pausen.
+    moving_time_s: Mapped[float]
+    elapsed_time_s: Mapped[float]
+    # Pace ohne Pausen.
+    avg_pace_s_per_km: Mapped[float]
+    avg_hr: Mapped[int | None]
+    distance_estimated: Mapped[bool]
+    # None bei Läufen, die vor Einführung dieser Spalte importiert wurden.
+    source_filename: Mapped[str | None]
+
+
+class ActivityDetailsRecord(Base):
+    """Messpunkte, Runden und Pausen eines Laufs, siehe app/activity_import/details.py.
+
+    Eigene Tabelle, damit Listen und Kennzahlen diese großen Daten nicht laden.
+    """
+
+    __tablename__ = "activity_details"
+
+    activity_id: Mapped[int] = mapped_column(ForeignKey("activity.id"), primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(CompressedJson)
