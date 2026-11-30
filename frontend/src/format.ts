@@ -6,6 +6,9 @@ const kilometerFormat = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 1,
 })
 
+const numberFormat = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
+const dayMonthFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
+
 /** Kurz für Tabellen: "28.11.26" */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))
@@ -31,4 +34,29 @@ export function formatDuration(seconds: number): string {
   const minutes = Math.floor((total % 3600) / 60)
   const rest = String(total % 60).padStart(2, '0')
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`
+}
+
+/** 33.25 → "33,3" */
+export function formatNumber(value: number): string {
+  return numberFormat.format(value)
+}
+
+/** 332 → "5:32 /km" */
+export function formatPace(secondsPerKm: number, withUnit = true): string {
+  return formatDuration(secondsPerKm) + (withUnit ? ' /km' : '')
+}
+
+/** 12000 → "3:20 h", auf Minuten gerundet */
+export function formatHours(seconds: number): string {
+  const minutes = Math.round(seconds / 60)
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`
+}
+
+/** "2026-11-30" (Montag) → "30.11. – 06.12." */
+export function formatWeekRange(start: string): string {
+  // Einzelne Teile statt new Date(start), das wäre UTC und könnte den Tag verschieben.
+  const [year, month, day] = start.split('-').map(Number)
+  const monday = new Date(year, month - 1, day)
+  const sunday = new Date(year, month - 1, day + 6)
+  return `${dayMonthFormat.format(monday)} – ${dayMonthFormat.format(sunday)}`
 }

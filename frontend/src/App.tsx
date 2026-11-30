@@ -1,4 +1,5 @@
 import Header from './components/Header'
+import DashboardPage from './pages/DashboardPage'
 import ImportPage from './pages/ImportPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import ProfilePage from './pages/ProfilePage'
@@ -14,7 +15,7 @@ function renderPage(route: Route) {
     case 'import':
       return <ImportPage />
     case 'dashboard':
-      return <PlaceholderPage title="Dashboard" />
+      return <DashboardPage />
     case 'coach':
       return <PlaceholderPage title="Coach" />
   }
