@@ -17,6 +17,12 @@
   --line-strong: #6f9c8f;
   --bar: #8fb8a8;
 
+  /* Art der Einheit. */
+  --hard: #ff8a70;
+  --easy: #a9ddbd;
+  --long: #f2c260;
+  --rest: #a9cfea;
+
   --display: 'Bricolage Grotesque', system-ui, sans-serif;
 
   font-family: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -388,6 +394,41 @@ fieldset.plain,
   border-radius: 14px;
 }
 
+.text-field {
+  margin-bottom: 32px;
+}
+
+.text-field label {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.text-field-input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.text-field input {
+  width: 88px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--line-strong);
+  border-radius: 14px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--deep);
+}
+
+.text-field input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.text-field .error {
+  margin: 8px 0 0;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -397,6 +438,310 @@ fieldset.plain,
 
 .form-actions p {
   margin: 0;
+}
+
+/* Heute */
+
+.today-date {
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+
+.headline {
+  max-width: 24ch;
+  margin-bottom: 32px;
+  text-wrap: balance;
+}
+
+/* Die Fläche nimmt die Farbe der Einheit an. */
+.session {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: clamp(20px, 4vw, 40px);
+  border-radius: 28px;
+  color: var(--deep);
+  background: var(--kind);
+}
+
+.session.hard,
+.pill.hard {
+  --kind: var(--hard);
+}
+
+.session.easy,
+.session.short,
+.pill.easy,
+.pill.short {
+  --kind: var(--easy);
+}
+
+.session.long,
+.pill.long {
+  --kind: var(--long);
+}
+
+.session.rest,
+.pill.rest {
+  --kind: var(--rest);
+}
+
+.pill.unknown {
+  --kind: var(--line-strong);
+}
+
+.session-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 40px;
+}
+
+.session-day,
+.session-summary {
+  margin: 0;
+}
+
+.session-day {
+  font-weight: 600;
+}
+
+.session h2 {
+  margin: 4px 0 0;
+  font-size: clamp(1.8rem, 4.6vw, 2.9rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.session dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  margin: 0;
+}
+
+.session dl div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.session dd {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.session-steps {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 32px;
+  margin-bottom: 12px;
+  border-bottom: 3px solid var(--deep);
+}
+
+.session-steps span {
+  flex-basis: 0;
+  height: 32px;
+  border-radius: 6px 6px 0 0;
+  background: var(--deep);
+  opacity: 0.42;
+}
+
+.session.hard .session-steps {
+  height: 80px;
+}
+
+.session-steps .hard {
+  height: 100%;
+  opacity: 1;
+}
+
+.session-summary {
+  max-width: 62ch;
+}
+
+.session details {
+  border-top: 2px solid var(--deep);
+}
+
+.session :focus-visible {
+  outline-color: var(--deep);
+}
+
+.session summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.session summary::-webkit-details-marker {
+  display: none;
+}
+
+.session summary::after {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 6px 6px 0;
+  border: solid var(--deep);
+  border-width: 0 3px 3px 0;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.session details[open] summary::after {
+  margin: 6px 6px 0 0;
+  transform: rotate(225deg);
+}
+
+.why {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 40px;
+}
+
+.why p {
+  margin: 0 0 6px;
+}
+
+.why ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.why li {
+  overflow-wrap: anywhere;
+}
+
+.today-section {
+  margin-top: 44px;
+}
+
+.section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 24px;
+  margin-bottom: 14px;
+}
+
+.section-header h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+
+.section-header p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.section-header strong {
+  color: var(--text);
+}
+
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-strip li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 124px;
+  padding: 12px 0;
+  border-radius: 16px;
+}
+
+.week-strip li[aria-current] {
+  background: var(--surface);
+}
+
+.week-day {
+  font-weight: 600;
+}
+
+.pill {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+
+.pill.run {
+  width: min(56px, 80%);
+  border-color: var(--kind);
+  background: var(--kind);
+}
+
+.pill.planned {
+  border: 2px dashed var(--kind);
+}
+
+.week-value {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.last-run {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 28px);
+  padding: 20px 24px;
+  border-radius: 20px;
+  text-decoration: none;
+  background: var(--surface);
+}
+
+.last-run:hover {
+  background: var(--raised);
+}
+
+.last-run .activity-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.last-run-name {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.last-run-note {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Aktivitäten */
@@ -1041,6 +1386,14 @@ fieldset.plain,
 
   .data-table .message-row.error td {
     color: var(--error);
+  }
+
+  .last-run {
+    padding: 16px;
+  }
+
+  .week-value {
+    font-size: 0.8rem;
   }
 
   .key-figures {

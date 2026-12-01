@@ -2,20 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { renameActivity, type Activity } from '../api/activities'
 import { formatDistance, formatDurationShort, formatPace, formatWeekdayTime } from '../format'
 import { nameByTimeOfDay } from '../weeks'
+import Figure from './Figure'
 import RouteShape from './RouteShape'
 
 type Props = {
   run: Activity
   onRenamed: (run: Activity) => void
-}
-
-function Figure({ value }: { value: string }) {
-  const [number, unit] = value.split(' ')
-  return (
-    <span className="figure">
-      <strong>{number}</strong> {unit}
-    </span>
-  )
 }
 
 /** Ein Lauf in der Liste. Der Name lässt sich an Ort und Stelle ändern. */

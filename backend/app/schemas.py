@@ -6,11 +6,14 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.activity_import.types import MAX_NAME_LENGTH
+from app.coach.rules import RuleId, SessionKind
+from app.coach.training import RunKind
 
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
 ExperienceLevel = Literal["beginner", "intermediate", "advanced"]
 # strict: nur echte Ganzzahlen, kein stillschweigendes Umwandeln von z. B. "4".
 RunningDays = Annotated[int, Field(strict=True, ge=2, le=6)]
+MaxHeartRate = Annotated[int, Field(strict=True, ge=120, le=230)]
 
 
 class ProfileData(BaseModel):
@@ -19,6 +22,7 @@ class ProfileData(BaseModel):
     goal: Goal
     experience_level: ExperienceLevel
     running_days: RunningDays
+    max_hr: MaxHeartRate | None = None
 
 
 class ImportResult(BaseModel):
@@ -92,3 +96,63 @@ class DashboardData(BaseModel):
     # Älteste zuerst, die letzte ist die laufende Woche.
     weeks: list[WeekData]
     comparison: ComparisonData | None
+
+
+class SessionData(BaseModel):
+    """Eine Einheit, siehe app/coach/rules.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: SessionKind
+    # Spanne, null beim Ruhetag.
+    minutes: tuple[int, int] | None
+
+
+class RecommendationData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    rule: RuleId
+    rule_text: str
+    is_general: bool
+    session: SessionData
+    # Höchstens so belastend wie die Empfehlung, die belastendste zuerst.
+    alternatives: list[SessionData]
+    facts: list[str]
+
+
+class RunSummaryData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    day: date
+    distance_m: float
+    minutes: float
+    kind: RunKind
+
+
+class WeekDayData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    runs: list[RunSummaryData]
+
+
+class TodayContent(BaseModel):
+    """Inhalt der Seite "Heute", siehe app/coach/today.py."""
+
+    today: date
+    # Tag der Empfehlung: heute, nach einem heutigen Lauf morgen.
+    day: date
+    headline: str
+    recommendation: RecommendationData
+    used_runs: list[RunSummaryData]
+    week: list[WeekDayData]
+    last_run: RunSummaryData
+    # Die Läufe aus used_runs und last_run mit Namen und Streckenform.
+    activities: list[ActivityData]
+
+
+class TodayData(BaseModel):
+    # Was für eine Empfehlung fehlt. null: Der Inhalt ist da.
+    missing: Literal["profile", "runs"] | None = None
+    content: TodayContent | None = None

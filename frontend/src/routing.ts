@@ -11,8 +11,7 @@ export type Route = (typeof NAV_ITEMS)[number]['route'] | 'import' | 'profil'
 
 const ROUTES: Route[] = [...NAV_ITEMS.map((item) => item.route), 'import', 'profil']
 
-/** Sobald es den Coach gibt (US-09), startet die App mit "heute". */
-export const START_ROUTE: Route = 'aktivitaeten'
+export const START_ROUTE: Route = 'heute'
 
 export function hrefFor(route: Route): string {
   return `#/${route}`

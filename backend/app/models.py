@@ -52,6 +52,8 @@ class Profile(Base):
     goal: Mapped[str]
     experience_level: Mapped[str]
     running_days: Mapped[int]
+    # None: Es gilt der höchste gemessene Wert.
+    max_hr: Mapped[int | None]
 
 
 class Activity(Base):
@@ -77,6 +79,10 @@ class Activity(Base):
     # Streckenform, siehe app/activity_import/route.py. None: noch nicht berechnet oder
     # keine Messpunkte. Leer: Messpunkte ohne GPS.
     route: Mapped[list[tuple[float, float]] | None] = mapped_column(JSON(none_as_null=True))
+
+    # Werte für die Einordnung als hart, siehe app/activity_import/effort.py. None: noch
+    # nicht berechnet oder keine Messpunkte.
+    effort: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
 
     @property
     def title(self) -> str | None:

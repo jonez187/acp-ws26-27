@@ -40,29 +40,43 @@ const RUNNING_DAYS: Choice<RunningDays>[] = ([2, 3, 4, 5, 6] as const).map((days
   label: String(days),
 }))
 
-const MISSING_MESSAGES: Record<keyof Profile, string> = {
+// Reihenfolge wie im Formular, damit der Fokus auf das oberste fehlende Feld springt.
+const FIELDS = ['goal', 'experience_level', 'running_days'] as const
+type Field = (typeof FIELDS)[number]
+
+const MISSING_MESSAGES: Record<Field, string> = {
   goal: 'Bitte wähle ein Trainingsziel.',
   experience_level: 'Bitte wähle dein Erfahrungsniveau.',
   running_days: 'Bitte wähle, an wie vielen Tagen du laufen kannst.',
 }
 
-// Reihenfolge wie im Formular, damit der Fokus auf das oberste fehlende Feld springt.
-const FIELDS = ['goal', 'experience_level', 'running_days'] as const
+const MIN_MAX_HR = 120
+const MAX_MAX_HR = 230
+
+/** Leer bedeutet "keine Angabe" (null), undefined ist eine ungültige Eingabe. */
+function parseMaxHr(text: string): number | null | undefined {
+  if (text.trim() === '') return null
+  const value = /^\d{1,3}$/.test(text.trim()) ? Number(text) : NaN
+  return value >= MIN_MAX_HR && value <= MAX_MAX_HR ? value : undefined
+}
 
 function ProfilePage() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [draft, setDraft] = useState<Partial<Profile>>({})
+  const [maxHrText, setMaxHrText] = useState('')
   const [hasSavedProfile, setHasSavedProfile] = useState(false)
   const [showMissing, setShowMissing] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const firstInputs = useRef<Partial<Record<keyof Profile, HTMLInputElement | null>>>({})
+  const firstInputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({})
+  const maxHrInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     fetchProfile(controller.signal)
       .then((profile) => {
         setDraft(profile ?? {})
+        setMaxHrText(profile?.max_hr?.toString() ?? '')
         setHasSavedProfile(profile !== null)
         setLoadState('ready')
       })
@@ -77,7 +91,10 @@ function ProfilePage() {
     setSaveState('idle')
   }
 
-  function missingMessage(field: keyof Profile): string | undefined {
+  const maxHr = parseMaxHr(maxHrText)
+  const maxHrInvalid = showMissing && maxHr === undefined
+
+  function missingMessage(field: Field): string | undefined {
     return showMissing && draft[field] === undefined ? MISSING_MESSAGES[field] : undefined
   }
 
@@ -89,10 +106,15 @@ function ProfilePage() {
       if (firstMissing) firstInputs.current[firstMissing]?.focus()
       return
     }
+    if (maxHr === undefined) {
+      setShowMissing(true)
+      maxHrInput.current?.focus()
+      return
+    }
 
     setSaveState('saving')
     try {
-      await saveProfile({ goal, experience_level, running_days })
+      await saveProfile({ goal, experience_level, running_days, max_hr: maxHr })
     } catch {
       setSaveState('error')
       return
@@ -113,7 +135,8 @@ function ProfilePage() {
     <>
       <h1>Dein Profil</h1>
       <p className="subtitle">
-        Drei Angaben, damit die Empfehlungen zu dir passen. Du kannst sie jederzeit ändern.
+        Diese Angaben sorgen dafür, dass die Empfehlungen zu dir passen. Du kannst sie jederzeit
+        ändern.
       </p>
 
       <div className="with-sidebar">
@@ -178,6 +201,36 @@ function ProfilePage() {
                     firstInputs.current.running_days = input
                   }}
                 />
+                <div className="text-field">
+                  <label htmlFor="max_hr">Maximale Herzfrequenz (freiwillig)</label>
+                  <p className="hint" id="max_hr-hint">
+                    Wenn du sie nicht kennst, lass das Feld leer.
+                  </p>
+                  <div className="text-field-input">
+                    <input
+                      ref={maxHrInput}
+                      id="max_hr"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={3}
+                      value={maxHrText}
+                      aria-describedby={`max_hr-hint${maxHrInvalid ? ' max_hr-error' : ''}`}
+                      aria-invalid={maxHrInvalid}
+                      onChange={(event) => {
+                        setMaxHrText(event.target.value)
+                        setSaveState('idle')
+                      }}
+                    />
+                    <span>Schläge pro Minute</span>
+                  </div>
+                  {maxHrInvalid && (
+                    <p className="error" id="max_hr-error">
+                      Bitte gib eine Zahl von {MIN_MAX_HR} bis {MAX_MAX_HR} ein oder lass das Feld
+                      leer.
+                    </p>
+                  )}
+                </div>
               </fieldset>
 
               <div className="form-actions">
@@ -201,7 +254,12 @@ function ProfilePage() {
           <h3>Niveau</h3>
           <p>Einsteiger*innen bekommen keine intensiven Einheiten vorgeschlagen.</p>
           <h3>Lauftage</h3>
-          <p>Hilft einzuschätzen, ob du im Plan liegst oder Einheiten ausgefallen sind.</p>
+          <p>Sind sie innerhalb einer Woche erreicht, empfiehlt der Coach einen Ruhetag.</p>
+          <h3>Maximale Herzfrequenz</h3>
+          <p>
+            Damit erkennt der Coach harte Läufe genauer. Ohne Angabe nimmt er den höchsten Wert aus
+            deinen Läufen.
+          </p>
         </aside>
       </div>
     </>

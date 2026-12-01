@@ -8,6 +8,8 @@ export type Profile = {
   goal: Goal
   experience_level: ExperienceLevel
   running_days: RunningDays
+  /** null: Es gilt der höchste gemessene Wert. */
+  max_hr: number | null
 }
 
 export function fetchProfile(signal: AbortSignal): Promise<Profile | null> {

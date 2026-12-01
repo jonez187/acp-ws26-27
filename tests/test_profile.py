@@ -10,6 +10,7 @@ VALID_PROFILE = {
     "goal": "half_marathon",
     "experience_level": "intermediate",
     "running_days": 4,
+    "max_hr": None,
 }
 
 
@@ -32,10 +33,11 @@ def test_profile_is_null_before_first_save(client: TestClient) -> None:
         *[("goal", goal) for goal in ("10k", "half_marathon", "marathon", "fitness")],
         *[("experience_level", level) for level in ("beginner", "intermediate", "advanced")],
         *[("running_days", days) for days in (2, 3, 4, 5, 6)],
+        *[("max_hr", hr) for hr in (None, 120, 191, 230)],
     ],
 )
 def test_every_selectable_value_can_be_saved(
-    client: TestClient, field: str, value: str | int
+    client: TestClient, field: str, value: str | int | None
 ) -> None:
     profile = {**VALID_PROFILE, field: value}
 
@@ -47,7 +49,12 @@ def test_every_selectable_value_can_be_saved(
 
 
 def test_profile_can_be_changed(client: TestClient) -> None:
-    changed = {"goal": "10k", "experience_level": "beginner", "running_days": 2}
+    changed = {
+        "goal": "10k",
+        "experience_level": "beginner",
+        "running_days": 2,
+        "max_hr": 185,
+    }
     client.put("/api/profile", json=VALID_PROFILE)
 
     client.put("/api/profile", json=changed)
@@ -76,6 +83,11 @@ def test_incomplete_profile_is_rejected(client: TestClient, missing: str) -> Non
         ("running_days", 3.5),
         ("running_days", "4"),
         ("running_days", None),
+        ("max_hr", 119),
+        ("max_hr", 231),
+        ("max_hr", 190.5),
+        ("max_hr", "190"),
+        ("max_hr", ""),
     ],
 )
 def test_invalid_value_does_not_overwrite_profile(
@@ -87,6 +99,14 @@ def test_invalid_value_does_not_overwrite_profile(
 
     assert response.status_code == 422
     assert client.get("/api/profile").json() == VALID_PROFILE
+
+
+def test_max_hr_is_optional_and_can_be_removed(client: TestClient) -> None:
+    client.put("/api/profile", json={**VALID_PROFILE, "max_hr": 190})
+    without = {key: value for key, value in VALID_PROFILE.items() if key != "max_hr"}
+
+    assert client.put("/api/profile", json=without).status_code == 200
+    assert client.get("/api/profile").json()["max_hr"] is None
 
 
 def test_profile_survives_restart(tmp_path: Path) -> None:

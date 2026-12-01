@@ -11,6 +11,29 @@ const weekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long' })
 const timeFormat = new Intl.DateTimeFormat('de-DE', { hour: 'numeric', minute: '2-digit' })
 const dayMonthFormat = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
 
+const shortWeekdayFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short' })
+const longDayFormat = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+
+/** Einzelne Teile statt new Date(day), das wäre UTC und könnte den Tag verschieben. */
+function parseDay(day: string): Date {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(year, month - 1, date)
+}
+
+/** "2026-12-01" → "Di" */
+export function formatShortWeekday(day: string): string {
+  return shortWeekdayFormat.format(parseDay(day)).replace('.', '')
+}
+
+/** "2026-12-01" → "Dienstag, 1. Dezember" */
+export function formatLongDay(day: string): string {
+  return longDayFormat.format(parseDay(day))
+}
+
 /** Kurz für Tabellen: "28.11.26" */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))
@@ -48,11 +71,15 @@ export function formatPace(secondsPerKm: number): string {
   return `${formatDuration(secondsPerKm)} /km`
 }
 
+/** "Samstag, 28.11." */
+export function formatWeekday(iso: string): string {
+  const date = new Date(iso)
+  return `${weekdayFormat.format(date)}, ${dayMonthFormat.format(date)}`.replace(/\.?$/, '.')
+}
+
 /** "Samstag, 28.11., 11:17 Uhr" */
 export function formatWeekdayTime(iso: string): string {
-  const date = new Date(iso)
-  const day = `${weekdayFormat.format(date)}, ${dayMonthFormat.format(date)}`
-  return `${day.replace(/\.?$/, '.')}, ${timeFormat.format(date)} Uhr`
+  return `${formatWeekday(iso)}, ${timeFormat.format(new Date(iso))} Uhr`
 }
 
 /** Unter einer Stunde "38:10 min", sonst "1:27 h" */
@@ -68,9 +95,7 @@ export function formatHours(seconds: number): string {
 
 /** "2026-11-30" (Montag) → "30.11. – 06.12." */
 export function formatWeekRange(start: string): string {
-  // Einzelne Teile statt new Date(start), das wäre UTC und könnte den Tag verschieben.
-  const [year, month, day] = start.split('-').map(Number)
-  const monday = new Date(year, month - 1, day)
-  const sunday = new Date(year, month - 1, day + 6)
+  const monday = parseDay(start)
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
   return `${dayMonthFormat.format(monday)} – ${dayMonthFormat.format(sunday)}`
 }

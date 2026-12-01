@@ -1,0 +1,60 @@
+import type { Activity } from './activities'
+import { requestJson } from './client'
+
+/** short ist ein lockerer, kurzer Lauf. */
+export type SessionKind = 'rest' | 'short' | 'easy' | 'long' | 'hard'
+/** unknown: Die Daten reichen nicht, um zu sagen, ob der Lauf hart war. */
+export type RunKind = 'hard' | 'long' | 'easy' | 'unknown'
+
+export type Session = {
+  kind: SessionKind
+  /** Spanne, null beim Ruhetag. */
+  minutes: [number, number] | null
+}
+
+export type Recommendation = {
+  rule: string
+  rule_text: string
+  /** Zu wenig Daten für eine persönliche Empfehlung. */
+  is_general: boolean
+  session: Session
+  /** Höchstens so belastend wie die Empfehlung, die belastendste zuerst. */
+  alternatives: Session[]
+  facts: string[]
+}
+
+export type RunSummary = {
+  id: number
+  /** Tag in Ortszeit, z. B. "2026-12-01". */
+  day: string
+  distance_m: number
+  minutes: number
+  kind: RunKind
+}
+
+export type WeekDay = {
+  day: string
+  runs: RunSummary[]
+}
+
+export type TodayContent = {
+  today: string
+  /** Tag der Empfehlung: heute, nach einem heutigen Lauf morgen. */
+  day: string
+  headline: string
+  recommendation: Recommendation
+  used_runs: RunSummary[]
+  /** Montag bis Sonntag der laufenden Woche. */
+  week: WeekDay[]
+  last_run: RunSummary
+  /** Die Läufe aus used_runs und last_run mit Namen und Streckenform. */
+  activities: Activity[]
+}
+
+export type Today =
+  | { missing: 'profile' | 'runs'; content: null }
+  | { missing: null; content: TodayContent }
+
+export function fetchToday(signal: AbortSignal): Promise<Today> {
+  return requestJson<Today>('/api/today', { signal })
+}
