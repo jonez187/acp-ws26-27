@@ -10,10 +10,10 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 
-from app.activity_import.backfill import fill_missing_routes
+from app.activity_import.backfill import fill_missing_values
 from app.config import get_db_path
 from app.database import check_db, create_db_engine, init_db
-from app.routers import activities, dashboard, profile
+from app.routers import activities, dashboard, profile, today
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
@@ -23,7 +23,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_db_engine(resolved_db_path)
         init_db(engine, resolved_db_path)
-        fill_missing_routes(engine)
+        fill_missing_values(engine)
         app.state.engine = engine
         yield
         engine.dispose()
@@ -32,6 +32,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.include_router(profile.router)
     app.include_router(activities.router)
     app.include_router(dashboard.router)
+    app.include_router(today.router)
 
     @app.get("/api/health")
     def health(request: Request) -> dict[str, str]:

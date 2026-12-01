@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activity_import.archive import ActivityFile, unpack
+from app.activity_import.effort import effort_from_details
 from app.activity_import.fit import parse_fit
 from app.activity_import.route import route_from_details
 from app.activity_import.types import ImportFileError, ParsedActivity
@@ -98,6 +99,7 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
             data = run.details.to_json()
             session.add(ActivityDetailsRecord(activity_id=activity.id, data=data))
             activity.route = route_from_details(data)
+            activity.effort = effort_from_details(data)
             session.flush()
             details_added = True
     session.commit()

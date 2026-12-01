@@ -94,8 +94,8 @@ function ImportPage() {
             Insgesamt gespeichert: {runs.length} {runs.length === 1 ? 'Lauf' : 'Läufe'} seit{' '}
             {formatLongDate(oldestRun.start_time)}
           </p>
-          <a className="button" href={hrefFor('aktivitaeten')}>
-            Zu den Aktivitäten
+          <a className="button" href={hrefFor('heute')}>
+            Zur Empfehlung
           </a>
         </div>
       )}

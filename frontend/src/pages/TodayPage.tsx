@@ -1,17 +1,127 @@
+import { useEffect, useState } from 'react'
+import { fetchToday, type Today, type TodayContent } from '../api/today'
+import LastRun from '../components/LastRun'
+import SessionCard from '../components/SessionCard'
+import WeekStrip from '../components/WeekStrip'
+import { formatDistance, formatLongDay } from '../format'
 import { hrefFor } from '../routing'
 
-/** Platzhalter, bis es die Empfehlung gibt (US-09). */
+type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; today: Today }
+
+function Content({ content }: { content: TodayContent }) {
+  const { recommendation, week, last_run: lastRun, activities } = content
+  const runs = week.flatMap((entry) => entry.runs)
+  const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
+  const lastActivity = activities.find((activity) => activity.id === lastRun.id)
+  const dayLabel = content.day === content.today ? 'Heute' : 'Morgen'
+
+  return (
+    <>
+      <p className="today-date">{formatLongDay(content.today)}</p>
+      <h1 className="headline">{content.headline}</h1>
+
+      <SessionCard
+        recommendation={recommendation}
+        usedRuns={content.used_runs}
+        activities={activities}
+        dayLabel={dayLabel}
+      />
+
+      <section className="today-section" aria-labelledby="week-heading">
+        <div className="section-header">
+          <h2 id="week-heading">Diese Woche</h2>
+          {runs.length > 0 && (
+            <p>
+              <strong>{formatDistance(distance)}</strong> in {runs.length}{' '}
+              {runs.length === 1 ? 'Lauf' : 'Läufen'}
+            </p>
+          )}
+        </div>
+        <WeekStrip
+          week={week}
+          today={content.today}
+          day={content.day}
+          session={recommendation.session.kind}
+        />
+      </section>
+
+      {lastActivity && (
+        <section className="today-section" aria-labelledby="last-heading">
+          <div className="section-header">
+            <h2 id="last-heading">Dein letzter Lauf</h2>
+          </div>
+          <LastRun activity={lastActivity} kind={lastRun.kind} />
+        </section>
+      )}
+
+      <p className="hint today-section">
+        Die Empfehlung folgt festen Regeln und ersetzt keine Trainings- oder medizinische Beratung.
+      </p>
+    </>
+  )
+}
+
 function TodayPage() {
+  const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchToday(controller.signal)
+      .then((today) => setState({ kind: 'ready', today }))
+      .catch(() => {
+        if (!controller.signal.aborted) setState({ kind: 'error' })
+      })
+    return () => controller.abort()
+  }, [attempt])
+
+  function retry() {
+    setState({ kind: 'loading' })
+    setAttempt((current) => current + 1)
+  }
+
+  if (state.kind === 'ready' && state.today.content) {
+    return <Content content={state.today.content} />
+  }
+
   return (
     <>
       <h1>Heute</h1>
-      <section className="card empty-state">
-        <h2>Hier kommt deine Empfehlung hin</h2>
-        <p>Der Coach ist noch in Arbeit. Deine Läufe kannst du dir schon ansehen.</p>
-        <a className="button" href={hrefFor('aktivitaeten')}>
-          Zu den Aktivitäten
-        </a>
-      </section>
+
+      {state.kind === 'loading' && (
+        <p className="subtitle" role="status">
+          Deine Empfehlung wird geladen …
+        </p>
+      )}
+
+      {state.kind === 'error' && (
+        <div role="alert">
+          <p className="error">Deine Empfehlung konnte nicht geladen werden. Läuft das Backend?</p>
+          <button type="button" className="button secondary" onClick={retry}>
+            Erneut versuchen
+          </button>
+        </div>
+      )}
+
+      {state.kind === 'ready' && state.today.missing === 'profile' && (
+        <section className="card empty-state">
+          <h2>Zuerst dein Profil</h2>
+          <p>Mit deinem Ziel und deinen Lauftagen kann der Coach etwas Passendes empfehlen.</p>
+          <a className="button" href={hrefFor('profil')}>
+            Profil anlegen
+          </a>
+        </section>
+      )}
+
+      {state.kind === 'ready' && state.today.missing === 'runs' && (
+        <section className="card empty-state">
+          <h2>Noch keine Läufe</h2>
+          <p>Importiere deine Läufe, dann bekommst du hier deine Empfehlung.</p>
+          <a className="button" href={hrefFor('import')}>
+            Läufe importieren
+          </a>
+        </section>
+      )}
     </>
   )
 }

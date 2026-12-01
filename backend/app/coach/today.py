@@ -1,0 +1,88 @@
+"""Stellt zusammen, was die Seite "Heute" zeigt."""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, tzinfo
+
+from app.coach.rules import Recommendation, Runner, SessionKind, recommend
+from app.coach.training import History, RunKind, StoredRun, classify_runs
+from app.coach.wording import runs_text
+
+_HEADLINES: dict[SessionKind, str] = {
+    "rest": "ist Pause dran",
+    "short": "reicht etwas Kurzes",
+    "easy": "reicht es locker",
+    "long": "darf es länger werden",
+    "hard": "darf es schneller werden",
+}
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    id: int
+    day: date
+    distance_m: float
+    minutes: float
+    kind: RunKind
+
+
+@dataclass(frozen=True)
+class WeekDay:
+    day: date
+    runs: list[RunSummary]
+
+
+@dataclass(frozen=True)
+class Today:
+    today: date
+    # Tag der Empfehlung: heute, nach einem heutigen Lauf morgen.
+    day: date
+    headline: str
+    recommendation: Recommendation
+    used_runs: list[RunSummary]
+    # Montag bis Sonntag der laufenden Woche.
+    week: list[WeekDay]
+    last_run: RunSummary
+
+
+def build_today(
+    runner: Runner,
+    max_hr: int | None,
+    stored: Iterable[StoredRun],
+    now: datetime,
+    timezone: tzinfo | None = None,
+) -> Today | None:
+    """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners."""
+    # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
+    runs = classify_runs([run for run in stored if run.start_time <= now], max_hr, timezone)
+    if not runs:
+        return None
+
+    today = now.astimezone(timezone).date()
+    is_today = runs[-1].day < today
+    history = History(today if is_today else today + timedelta(days=1), runs)
+    summaries = [
+        RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run)) for run in runs
+    ]
+    monday = today - timedelta(days=today.weekday())
+    days = [monday + timedelta(days=offset) for offset in range(7)]
+    week = [WeekDay(day, [run for run in summaries if run.day == day]) for day in days]
+
+    recommendation = recommend(runner, history, is_today)
+    used_ids = {run.id for run in recommendation.used_runs}
+    return Today(
+        today=today,
+        day=history.day,
+        headline=_headline(sum(len(entry.runs) for entry in week), recommendation, is_today),
+        recommendation=recommendation,
+        used_runs=[run for run in summaries if run.id in used_ids],
+        week=week,
+        last_run=summaries[-1],
+    )
+
+
+def _headline(run_count: int, recommendation: Recommendation, is_today: bool) -> str:
+    """Z. B. "Diese Woche zwei Läufe. Heute reicht es locker." """
+    count = f"noch {runs_text(0)}" if run_count == 0 else runs_text(run_count)
+    day = "Heute" if is_today else "Morgen"
+    return f"Diese Woche {count}. {day} {_HEADLINES[recommendation.session.kind]}."
