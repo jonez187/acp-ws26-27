@@ -394,8 +394,19 @@ fieldset.plain,
   border-radius: 14px;
 }
 
+.more-settings {
+  margin-bottom: 24px;
+}
+
+.more-settings summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .text-field {
-  margin-bottom: 32px;
+  margin: 8px 0;
 }
 
 .text-field label {
@@ -451,6 +462,45 @@ fieldset.plain,
   max-width: 24ch;
   margin-bottom: 32px;
   text-wrap: balance;
+}
+
+/* Vorschlag, eine ausgefallene Einheit nachzuholen */
+
+.proposal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-bottom: 16px;
+  padding: 20px clamp(20px, 4vw, 40px);
+}
+
+.proposal-text {
+  flex: 1 1 380px;
+}
+
+.proposal-text p {
+  margin: 0;
+}
+
+.proposal-text p + p {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.proposal-text .error {
+  color: var(--error);
+}
+
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.proposal-actions .button {
+  min-height: 44px;
 }
 
 /* Die Fläche nimmt die Farbe der Einheit an. */

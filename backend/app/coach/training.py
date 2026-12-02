@@ -14,25 +14,44 @@ from typing import Any, Literal, Protocol
 RunKind = Literal["hard", "long", "easy", "unknown"]
 
 # Hart mit Puls: Mindestens dieser Anteil der Zeit liegt über diesem Anteil der
-# maximalen Herzfrequenz. Dafür muss der Puls für genug Zeit vorliegen.
-HARD_HR_LIMIT = 0.9
+# maximalen Herzfrequenz. 85 % entsprechen etwa der Schwelle. Dafür muss der Puls für
+# genug Zeit vorliegen.
+HARD_HR_LIMIT = 0.85
 HARD_HR_SHARE = 0.15
 MIN_HR_COVERAGE = 0.5
 # Einzelne Ausreißer des Sensors sollen nicht als maximale Herzfrequenz gelten.
 MAX_HR_MIN_SECONDS = 10
+# Wer nie hart läuft, erreicht sein Maximum nicht. Der höchste gemessene Wert gilt nur,
+# wenn er deutlich über dem üblichen Puls liegt. Sonst wäre jeder Lauf hart.
+MAX_HR_OVER_USUAL = 1.2
 
 # Hart ohne Puls: Die schnellsten 2 Minuten sind so viel schneller als die mittlere
 # Pace der letzten Wochen. Dafür braucht es genug Läufe.
 HARD_PACE_FACTOR = 0.9
 MIN_RUNS_FOR_PACE = 3
 
-# So viele Tage fließen in übliche Dauer und Richtwert ein.
-LOOKBACK_DAYS = 28
+# So viele Tage fließen in übliche Dauer, Lauftage und Richtwerte ein.
+LOOKBACK_WEEKS = 4
+LOOKBACK_DAYS = 7 * LOOKBACK_WEEKS
 USUAL_MIN_MINUTES, USUAL_MAX_MINUTES = 20, 75
+USUAL_DAYS_MIN, USUAL_DAYS_MAX = 2, 6
 
-LONG_MEDIAN_FACTOR = 1.2
+# Lang ist ein Lauf ab diesem Vielfachen der üblichen Dauer.
+LONG_FACTOR = 1.2
+# Harte Läufe dauern mit Ein- und Auslaufen oft etwas länger und sind erst deutlich
+# darüber auch lang, z. B. ein Wettkampf.
+LONG_FACTOR_IF_HARD = 1.25
 LONG_MAX_MINUTES = 150
-LONG_SHARE = 0.9
+# Damit auch bei langer üblicher Dauer ein langer Lauf möglich bleibt.
+LONG_THRESHOLD_MAX = 140
+LONG_RUNS_FOR_BASE = 3
+
+
+@dataclass(frozen=True)
+class Intervals:
+    count: int
+    work_s: int
+    rest_s: int
 
 
 class StoredRun(Protocol):
@@ -55,18 +74,27 @@ class Run:
     minutes: float
     # None: Die Daten reichen für die Einordnung nicht aus.
     is_hard: bool | None
+    intervals: Intervals | None = None
 
 
 def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
-    """Höchste Herzfrequenz, die in einem Lauf lange genug gehalten wurde."""
+    """Höchste gehaltene Herzfrequenz. None, wenn sie kaum über dem üblichen Puls liegt."""
     highest: int | None = None
+    averages = []
     for run in runs:
+        hr_seconds = _hr_seconds(run)
+        total = sum(hr_seconds.values())
+        if not total:
+            continue
+        averages.append(sum(hr * duration for hr, duration in hr_seconds.items()) / total)
         seconds = 0.0
-        for hr, duration in sorted(_hr_seconds(run).items(), reverse=True):
+        for hr, duration in sorted(hr_seconds.items(), reverse=True):
             seconds += duration
             if seconds >= MAX_HR_MIN_SECONDS:
                 highest = max(highest or 0, hr)
                 break
+    if highest is None or highest < MAX_HR_OVER_USUAL * median(averages):
+        return None
     return highest
 
 
@@ -79,7 +107,10 @@ def classify_runs(
     max_hr = max_hr or measured_max_hr(ordered)
     runs = []
     for index, run in enumerate(ordered):
-        is_hard = _is_hard_by_hr(run, max_hr)
+        found = (run.effort or {}).get("intervals")
+        intervals = Intervals(**found) if found else None
+        # Intervalle sind hart, egal was der Puls sagt.
+        is_hard = True if intervals else _is_hard_by_hr(run, max_hr)
         if is_hard is None:
             # Verglichen wird mit den Läufen davor und dem Lauf selbst.
             paces = [
@@ -88,7 +119,8 @@ def classify_runs(
                 if days[index] - day < timedelta(days=LOOKBACK_DAYS)
             ]
             is_hard = _is_hard_by_pace(run, paces)
-        runs.append(Run(run.id, days[index], run.distance_m, run.moving_time_s / 60, is_hard))
+        minutes = run.moving_time_s / 60
+        runs.append(Run(run.id, days[index], run.distance_m, minutes, is_hard, intervals))
     return runs
 
 
@@ -114,6 +146,15 @@ def _is_hard_by_pace(run: StoredRun, paces: list[float]) -> bool | None:
     return best <= HARD_PACE_FACTOR * median(paces)
 
 
+def _without_outstanding(week: list[Run]) -> list[Run]:
+    """Die Läufe einer Woche, ohne den längsten, wenn er deutlich länger ist."""
+    *others, longest = sorted(week, key=lambda run: run.minutes) or [None]
+    if not others or longest is None:
+        return week
+    usual = median(run.minutes for run in others)
+    return others if longest.minutes >= LONG_FACTOR * usual else week
+
+
 @dataclass(frozen=True)
 class History:
     """Rückblick vom Tag der Empfehlung aus. Alle Läufe liegen davor, älteste zuerst."""
@@ -125,6 +166,9 @@ class History:
         """Läufe von `first` bis `last` Tage vor der Empfehlung, 1 ist der Vortag."""
         return [run for run in self.runs if first <= (self.day - run.day).days <= last]
 
+    def on(self, days_before: int) -> list[Run]:
+        return self.between(days_before, days_before)
+
     def minutes(self, first: int, last: int) -> float:
         return sum(run.minutes for run in self.between(first, last))
 
@@ -133,33 +177,70 @@ class History:
         return self.between(1, LOOKBACK_DAYS)
 
     @cached_property
-    def median_minutes(self) -> float:
-        return median(run.minutes for run in self.recent)
+    def weeks(self) -> list[list[Run]]:
+        """Die letzten vier Wochen, gerechnet ab dem Vortag. Die jüngste zuerst."""
+        return [
+            self.between(7 * index + 1, 7 * index + 7) for index in range(LOOKBACK_WEEKS)
+        ]
+
+    @cached_property
+    def typical_minutes(self) -> float:
+        """Mittlere Dauer der gewöhnlichen Läufe.
+
+        Harte Läufe zählen nicht mit, und der längste einer Woche nicht, wenn er heraussticht.
+        Sonst würde ein langer Lauf bei wenigen Läufen den Maßstab verschieben, an dem er
+        gemessen wird.
+        """
+        ordinary = [run for week in self.weeks for run in _without_outstanding(week)]
+        not_hard = [run for run in ordinary if not run.is_hard]
+        return median(run.minutes for run in not_hard or ordinary)
 
     @property
     def usual_minutes(self) -> float:
-        return min(max(self.median_minutes, USUAL_MIN_MINUTES), USUAL_MAX_MINUTES)
+        return min(max(self.typical_minutes, USUAL_MIN_MINUTES), USUAL_MAX_MINUTES)
+
+    @cached_property
+    def usual_days(self) -> int:
+        """Lauftage pro Woche: die stärkste der letzten vier Wochen.
+
+        Der Durchschnitt würde mit jedem ausgefallenen Lauf sinken und nie wieder steigen.
+        """
+        # Vom gleichen Wochentag der Vorwoche hinge es ab, ob heute noch ein Lauf dazukommt.
+        # Deshalb zählen in der letzten Woche nur die sechs Tage davor.
+        weeks = [self.between(1, 6), *self.weeks[1:]]
+        days = max(len({run.day for run in week}) for week in weeks)
+        return min(max(days, USUAL_DAYS_MIN), USUAL_DAYS_MAX)
 
     @cached_property
     def longest(self) -> Run:
         return max(self.recent, key=lambda run: run.minutes)
 
     @cached_property
-    def long_reference(self) -> float:
-        """Richtwert für den langen Lauf in Minuten."""
+    def long_threshold(self) -> float:
+        """Ab so vielen Minuten gilt ein Lauf als lang."""
         if not self.recent:
-            return LONG_MAX_MINUTES
-        # Mit der gleichen Untergrenze, sonst wäre der lange Lauf kürzer als der lockere.
-        usual = max(self.median_minutes, USUAL_MIN_MINUTES)
-        reference = max(self.longest.minutes, LONG_MEDIAN_FACTOR * usual)
-        return min(reference, LONG_MAX_MINUTES)
+            return LONG_THRESHOLD_MAX
+        usual = max(self.typical_minutes, USUAL_MIN_MINUTES)
+        return min(LONG_FACTOR * usual, LONG_THRESHOLD_MAX)
+
+    @cached_property
+    def last_long_runs(self) -> list[Run]:
+        return [run for run in self.recent if self.is_long(run)][-LONG_RUNS_FOR_BASE:]
 
     @property
     def last_hard(self) -> Run | None:
         return next((run for run in reversed(self.recent) if run.is_hard), None)
 
+    @property
+    def last_with_intervals(self) -> Run | None:
+        return next((run for run in reversed(self.recent) if run.intervals), None)
+
     def is_long(self, run: Run) -> bool:
-        return run.minutes >= LONG_SHARE * self.long_reference
+        factor = LONG_FACTOR_IF_HARD if run.is_hard else 1
+        return run.minutes >= factor * self.long_threshold
+
+    def is_demanding(self, run: Run) -> bool:
+        return bool(run.is_hard) or self.is_long(run)
 
     def kind(self, run: Run) -> RunKind:
         if run.is_hard:

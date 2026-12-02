@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
-import { fetchToday, type Today, type TodayContent } from '../api/today'
+import {
+  decideProposal,
+  fetchToday,
+  type ProposalChoice,
+  type Today,
+  type TodayContent,
+} from '../api/today'
 import LastRun from '../components/LastRun'
+import ProposalCard from '../components/ProposalCard'
 import SessionCard from '../components/SessionCard'
 import WeekStrip from '../components/WeekStrip'
 import { formatDistance, formatLongDay } from '../format'
@@ -8,8 +15,13 @@ import { hrefFor } from '../routing'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; today: Today }
 
-function Content({ content }: { content: TodayContent }) {
-  const { recommendation, week, last_run: lastRun, activities } = content
+type ContentProps = {
+  content: TodayContent
+  onDecide: (choice: ProposalChoice | null) => Promise<void>
+}
+
+function Content({ content, onDecide }: ContentProps) {
+  const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
   const lastActivity = activities.find((activity) => activity.id === lastRun.id)
@@ -19,6 +31,15 @@ function Content({ content }: { content: TodayContent }) {
     <>
       <p className="today-date">{formatLongDay(content.today)}</p>
       <h1 className="headline">{content.headline}</h1>
+
+      {proposal && (
+        <ProposalCard
+          key={content.day}
+          proposal={proposal}
+          day={dayLabel.toLowerCase()}
+          onDecide={onDecide}
+        />
+      )}
 
       <SessionCard
         recommendation={recommendation}
@@ -81,7 +102,16 @@ function TodayPage() {
   }
 
   if (state.kind === 'ready' && state.today.content) {
-    return <Content content={state.today.content} />
+    const { content } = state.today
+    return (
+      <Content
+        content={content}
+        onDecide={async (choice) => {
+          const today = await decideProposal(content.day, choice)
+          setState({ kind: 'ready', today })
+        }}
+      />
+    )
   }
 
   return (

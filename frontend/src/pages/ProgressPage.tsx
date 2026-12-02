@@ -64,7 +64,6 @@ function ProgressPage() {
           </p>
           <KeyFigures
             week={currentWeek}
-            plannedDays={state.dashboard.planned_days}
             comparison={state.dashboard.comparison}
           />
           <section className="card dashboard-section">

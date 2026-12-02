@@ -1,10 +1,10 @@
 """Stellt zusammen, was die Seite "Heute" zeigt."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 
-from app.coach.rules import Recommendation, Runner, SessionKind, recommend
+from app.coach.rules import ProposalChoice, Recommendation, SessionKind, recommend
 from app.coach.training import History, RunKind, StoredRun, classify_runs
 from app.coach.wording import runs_text
 
@@ -46,13 +46,17 @@ class Today:
 
 
 def build_today(
-    runner: Runner,
+    goal: str,
     max_hr: int | None,
     stored: Iterable[StoredRun],
     now: datetime,
     timezone: tzinfo | None = None,
+    choices: Mapping[date, ProposalChoice] | None = None,
 ) -> Today | None:
-    """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners."""
+    """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners.
+
+    choices: Entscheidungen zu Vorschlägen. Jede gilt nur für ihren Tag.
+    """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     runs = classify_runs([run for run in stored if run.start_time <= now], max_hr, timezone)
     if not runs:
@@ -68,7 +72,8 @@ def build_today(
     days = [monday + timedelta(days=offset) for offset in range(7)]
     week = [WeekDay(day, [run for run in summaries if run.day == day]) for day in days]
 
-    recommendation = recommend(runner, history, is_today)
+    choice = (choices or {}).get(history.day)
+    recommendation = recommend(goal, history, is_today, choice)
     used_ids = {run.id for run in recommendation.used_runs}
     return Today(
         today=today,

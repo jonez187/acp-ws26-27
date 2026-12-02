@@ -1,13 +1,9 @@
 import { requestJson } from './client'
 
 export type Goal = '10k' | 'half_marathon' | 'marathon' | 'fitness'
-export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced'
-export type RunningDays = 2 | 3 | 4 | 5 | 6
 
 export type Profile = {
   goal: Goal
-  experience_level: ExperienceLevel
-  running_days: RunningDays
   /** null: Es gilt der höchste gemessene Wert. */
   max_hr: number | null
 }

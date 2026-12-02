@@ -3,13 +3,12 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 from app.main import create_app
 
 VALID_PROFILE = {
     "goal": "half_marathon",
-    "experience_level": "intermediate",
-    "running_days": 4,
     "max_hr": None,
 }
 
@@ -31,8 +30,6 @@ def test_profile_is_null_before_first_save(client: TestClient) -> None:
     ("field", "value"),
     [
         *[("goal", goal) for goal in ("10k", "half_marathon", "marathon", "fitness")],
-        *[("experience_level", level) for level in ("beginner", "intermediate", "advanced")],
-        *[("running_days", days) for days in (2, 3, 4, 5, 6)],
         *[("max_hr", hr) for hr in (None, 120, 191, 230)],
     ],
 )
@@ -51,8 +48,6 @@ def test_every_selectable_value_can_be_saved(
 def test_profile_can_be_changed(client: TestClient) -> None:
     changed = {
         "goal": "10k",
-        "experience_level": "beginner",
-        "running_days": 2,
         "max_hr": 185,
     }
     client.put("/api/profile", json=VALID_PROFILE)
@@ -62,11 +57,8 @@ def test_profile_can_be_changed(client: TestClient) -> None:
     assert client.get("/api/profile").json() == changed
 
 
-@pytest.mark.parametrize("missing", ["goal", "experience_level", "running_days"])
-def test_incomplete_profile_is_rejected(client: TestClient, missing: str) -> None:
-    incomplete = {key: value for key, value in VALID_PROFILE.items() if key != missing}
-
-    assert client.put("/api/profile", json=incomplete).status_code == 422
+def test_profile_without_goal_is_rejected(client: TestClient) -> None:
+    assert client.put("/api/profile", json={"max_hr": 190}).status_code == 422
     assert client.get("/api/profile").json() is None
 
 
@@ -76,13 +68,6 @@ def test_incomplete_profile_is_rejected(client: TestClient, missing: str) -> Non
         ("goal", "ultra"),
         ("goal", ""),
         ("goal", None),
-        ("experience_level", "pro"),
-        ("experience_level", None),
-        ("running_days", 1),
-        ("running_days", 7),
-        ("running_days", 3.5),
-        ("running_days", "4"),
-        ("running_days", None),
         ("max_hr", 119),
         ("max_hr", 231),
         ("max_hr", 190.5),
@@ -116,3 +101,28 @@ def test_profile_survives_restart(tmp_path: Path) -> None:
 
     with TestClient(create_app(db_path)) as restarted_client:
         assert restarted_client.get("/api/profile").json() == VALID_PROFILE
+
+
+def test_profile_of_an_earlier_version_can_still_be_used(tmp_path: Path) -> None:
+    """Früher gab es Niveau und Lauftage, beides musste ausgefüllt sein."""
+    db_path = tmp_path / "test.db"
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TABLE profile (id INTEGER NOT NULL PRIMARY KEY, goal VARCHAR NOT NULL, "
+                "experience_level VARCHAR NOT NULL, running_days INTEGER NOT NULL)"
+            )
+        )
+    with TestClient(create_app(db_path)) as client:
+        assert client.put("/api/profile", json=VALID_PROFILE).status_code == 200
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE profile SET experience_level='beginner', running_days=6"))
+
+    with TestClient(create_app(db_path)) as client:
+        client.put("/api/profile", json={"goal": "10k", "max_hr": 190})
+        assert client.get("/api/profile").json() == {"goal": "10k", "max_hr": 190}
+    with engine.connect() as connection:
+        stored = connection.execute(text("SELECT experience_level, running_days FROM profile"))
+        assert stored.one() == ("beginner", 6)
+    engine.dispose()

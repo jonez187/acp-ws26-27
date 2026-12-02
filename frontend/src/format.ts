@@ -34,6 +34,11 @@ export function formatLongDay(day: string): string {
   return longDayFormat.format(parseDay(day))
 }
 
+/** "2026-12-01" → "Dienstag" */
+export function formatWeekdayOnly(day: string): string {
+  return weekdayFormat.format(parseDay(day))
+}
+
 /** Kurz für Tabellen: "28.11.26" */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso))

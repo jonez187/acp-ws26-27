@@ -2,7 +2,7 @@
 
 import json
 import zlib
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, Dialect, ForeignKey, LargeBinary
@@ -50,8 +50,10 @@ class Profile(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     goal: Mapped[str]
-    experience_level: Mapped[str]
-    running_days: Mapped[int]
+    # Werden nicht mehr verwendet, der Coach erkennt beides aus den Läufen (US-16). Die
+    # Spalten bleiben, weil sie in vorhandenen Datenbanken ausgefüllt sein müssen.
+    experience_level: Mapped[str] = mapped_column(default="intermediate")
+    running_days: Mapped[int] = mapped_column(default=4)
     # None: Es gilt der höchste gemessene Wert.
     max_hr: Mapped[int | None]
 
@@ -87,6 +89,15 @@ class Activity(Base):
     @property
     def title(self) -> str | None:
         return self.custom_name or self.name
+
+
+class DayChoice(Base):
+    """Was man zum Vorschlag eines Tages entschieden hat, siehe app/coach/today.py."""
+
+    __tablename__ = "day_choice"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    choice: Mapped[str]
 
 
 class ActivityDetailsRecord(Base):

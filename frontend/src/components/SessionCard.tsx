@@ -1,7 +1,7 @@
 import type { Activity } from '../api/activities'
 import type { Recommendation, RunSummary } from '../api/today'
 import { formatDurationShort, formatWeekday } from '../format'
-import { formatMinutes, RUN_KINDS, SESSIONS } from '../sessions'
+import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
 /** Die empfohlene Einheit mit Ablauf und Begründung. Die Farbe zeigt die Art. */
 function SessionCard({ recommendation, usedRuns, activities, dayLabel }: Props) {
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
-  const text = SESSIONS[session.kind]
+  const text = describeSession(session)
 
   return (
     <section className={`session ${session.kind}`} aria-labelledby="session-title">

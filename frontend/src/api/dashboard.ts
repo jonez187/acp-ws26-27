@@ -23,8 +23,6 @@ export type Comparison = {
 
 export type Dashboard = {
   run_count: number
-  /** Geplante Lauftage aus dem Profil, null ohne Profil. */
-  planned_days: number | null
   /** Älteste zuerst, die letzte ist die laufende Woche. */
   weeks: Week[]
   comparison: Comparison | null

@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from activity_files import make_fit, make_gpx
-from app.coach.rules import Runner
 from app.coach.today import Today, build_today
 from app.main import create_app
 from app.routers.dashboard import get_now
@@ -20,8 +19,8 @@ from app.routers.dashboard import get_now
 # Mittwoch. Die Woche beginnt am Montag, 30.11.2026.
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 2)
-RUNNER = Runner("half_marathon", "intermediate", 4)
-PROFILE = {"goal": "half_marathon", "experience_level": "intermediate", "running_days": 4}
+GOAL = "half_marathon"
+PROFILE = {"goal": GOAL}
 
 
 @dataclass
@@ -41,14 +40,19 @@ def run(days_ago: int, minutes: float = 45, hour: int = 8, is_hard: bool = False
     return FakeRun(start, minutes * 60, id=days_ago * 100 + hour, effort=effort)
 
 
+# Eine Woche mit vier Lauftagen, damit später nicht schon die Lauftage erreicht sind.
+OLDER_DAYS = (23, 24, 26, 27)
+OLDER = [run(days) for days in OLDER_DAYS]
+
+
 def build(*runs: FakeRun, now: datetime = NOW, tz: timezone = timezone.utc) -> Today:
-    today = build_today(RUNNER, 200, runs, now, tz)
+    today = build_today(GOAL, 200, runs, now, tz)
     assert today
     return today
 
 
 def test_without_runs_there_is_nothing_to_show() -> None:
-    assert build_today(RUNNER, 200, [], NOW, timezone.utc) is None
+    assert build_today(GOAL, 200, [], NOW, timezone.utc) is None
 
 
 def test_recommendation_is_for_today() -> None:
@@ -58,7 +62,7 @@ def test_recommendation_is_for_today() -> None:
 
 
 def test_after_todays_run_the_recommendation_is_for_tomorrow() -> None:
-    today = build(run(0, is_hard=True), run(3), run(5), run(8, minutes=70))
+    today = build(*OLDER, run(0, is_hard=True), run(3), run(5), run(8, minutes=70))
 
     assert (today.today, today.day) == (TODAY, TODAY + timedelta(days=1))
     assert today.recommendation.rule == "day_after_hard_or_long"
@@ -74,7 +78,7 @@ def test_runs_in_the_future_are_ignored() -> None:
 
 
 def test_only_future_runs_count_as_none() -> None:
-    assert build_today(RUNNER, 200, [run(-1)], NOW, timezone.utc) is None
+    assert build_today(GOAL, 200, [run(-1)], NOW, timezone.utc) is None
 
 
 def test_today_is_the_local_day() -> None:
@@ -111,15 +115,15 @@ def test_week_from_monday_to_sunday() -> None:
             "Diese Woche zwei Läufe. Heute ist Pause dran.",
         ),
         (
-            [run(1, is_hard=True), run(5, 70), run(8)],
+            [*OLDER, run(1, is_hard=True), run(5, 70), run(9)],
             "Diese Woche ein Lauf. Heute reicht etwas Kurzes.",
         ),
         (
-            [run(2), run(5), run(9, 70)],
+            [*OLDER, run(2), run(5), run(9, 70)],
             "Diese Woche ein Lauf. Heute darf es länger werden.",
         ),
         (
-            [run(2), run(5, 70), run(9)],
+            [*OLDER, run(2), run(5, 70), run(8), run(13), run(17), run(20)],
             "Diese Woche ein Lauf. Heute darf es schneller werden.",
         ),
     ],
@@ -129,7 +133,7 @@ def test_headline(runs: list[FakeRun], headline: str) -> None:
 
 
 def test_used_runs_and_last_run_are_summarized() -> None:
-    today = build(run(8), run(5, minutes=70), run(3), run(1, is_hard=True))
+    today = build(*OLDER, run(9), run(5, minutes=70), run(3), run(1, is_hard=True))
 
     assert [(item.id, item.minutes, item.kind) for item in today.used_runs] == [
         (run(1).id, 45, "hard")
@@ -180,7 +184,7 @@ def test_runs_are_asked_for(client: TestClient) -> None:
 
 def test_complete_answer(client: TestClient) -> None:
     client.put("/api/profile", json={**PROFILE, "max_hr": 200})
-    for days_ago in (9, 5, 3):
+    for days_ago in (*OLDER_DAYS, 9, 5, 3):
         upload(client, fit(days_ago, minutes=70 if days_ago == 5 else 45))
     upload(client, fit(1, hrs=(195,) * 60, workout_name="4x4 vo2Max", with_position=True))
 
@@ -194,8 +198,8 @@ def test_complete_answer(client: TestClient) -> None:
         "rule": "day_after_hard_or_long",
         "rule_text": "am Tag davor hart oder lang gelaufen",
         "is_general": False,
-        "session": {"kind": "short", "minutes": [25, 35]},
-        "alternatives": [{"kind": "rest", "minutes": None}],
+        "session": {"kind": "short", "minutes": [25, 35], "intervals": None},
+        "alternatives": [{"kind": "rest", "minutes": None, "intervals": None}],
         "facts": [
             "Gestern: 45 min, hart",
             "Deine übliche Dauer in den letzten vier Wochen: 45 min",
@@ -210,6 +214,8 @@ def test_complete_answer(client: TestClient) -> None:
 
 def test_names_for_used_runs_and_last_run(client: TestClient) -> None:
     client.put("/api/profile", json={**PROFILE, "max_hr": 200})
+    for days_ago in OLDER_DAYS:
+        upload(client, fit(days_ago))
     for days_ago, minutes in ((9, 70), (5, 45), (2, 45)):
         upload(client, fit(days_ago, minutes, workout_name=f"Lauf {days_ago}"))
 
@@ -258,13 +264,21 @@ def test_run_without_heart_rate_is_classified_by_pace(client: TestClient) -> Non
     assert content["last_run"]["kind"] == "hard"
 
 
-def test_effort_is_added_to_runs_imported_earlier(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "stored_effort", [None, '{"measured_s": 5, "hr_seconds": {}}', '{"version": 1}']
+)
+def test_effort_of_earlier_versions_is_calculated_again(
+    tmp_path: Path, stored_effort: str | None
+) -> None:
     db_path = tmp_path / "test.db"
     with TestClient(create_app(db_path)) as client:
         upload(client, fit(1, hrs=(150,) * 11))
     engine = create_engine(f"sqlite:///{db_path.as_posix()}")
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE activity DROP COLUMN effort"))
+        if stored_effort is None:
+            connection.execute(text("ALTER TABLE activity DROP COLUMN effort"))
+        else:
+            connection.execute(text("UPDATE activity SET effort = :old"), {"old": stored_effort})
         connection.execute(text("ALTER TABLE profile DROP COLUMN max_hr"))
 
     for _ in range(2):
@@ -273,8 +287,135 @@ def test_effort_is_added_to_runs_imported_earlier(tmp_path: Path) -> None:
         with engine.connect() as connection:
             stored = connection.execute(text("SELECT effort FROM activity")).scalar_one()
         assert json.loads(stored) == {
+            "version": 2,
             "measured_s": 10,
             "hr_seconds": {"150": 10},
+            "intervals": None,
             "best_pace_s_per_km": None,
         }
     engine.dispose()
+
+
+# --- Ausgefallene Einheit nachholen ---
+
+# Mittwochs wird sonst hart gelaufen, am 02.12. aber nicht.
+THURSDAY_NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
+CHOICE_URL = "/api/today/choice"
+
+
+def thursday_fit(days_ago: int, minutes: float, hr: int = 130) -> bytes:
+    start = THURSDAY_NOW - timedelta(days=days_ago, hours=4)
+    return make_fit(
+        start=start, timer_s=minutes * 60, elapsed_s=minutes * 60, record_hrs=(hr,) * 60
+    )
+
+
+@pytest.fixture
+def rhythm_client(tmp_path: Path) -> Iterator[TestClient]:
+    """Dienstag locker, Mittwoch hart, Samstag lang, der letzte Mittwoch ist ausgefallen."""
+    app = create_app(tmp_path / "test.db")
+    app.dependency_overrides[get_now] = lambda: THURSDAY_NOW
+    with TestClient(app) as test_client:
+        test_client.put("/api/profile", json={"goal": "fitness", "max_hr": 200})
+        for week in range(4):
+            upload(test_client, thursday_fit(7 * week + 2, 55))
+            upload(test_client, thursday_fit(7 * week + 5, 75))
+            if week > 0:
+                upload(test_client, thursday_fit(7 * week + 1, 40, hr=195))
+        yield test_client
+
+
+def content(client: TestClient) -> dict[str, Any]:
+    return client.get("/api/today").json()["content"]
+
+
+def choose(client: TestClient, choice: object, day: str = "2026-12-03") -> int:
+    return client.put(CHOICE_URL, json={"day": day, "choice": choice}).status_code
+
+
+def test_proposal_is_shown(rhythm_client: TestClient) -> None:
+    found = content(rhythm_client)
+
+    assert found["recommendation"]["rule"] == "rhythm_rest"
+    assert found["proposal"] == {
+        "missed_day": "2026-12-02",
+        "session": {
+            "kind": "hard",
+            "minutes": [40, 45],
+            "intervals": {"count": 5, "work_s": 180, "rest_s": 120},
+        },
+        "choice": None,
+    }
+
+
+def test_answer_contains_the_changed_page(rhythm_client: TestClient) -> None:
+    answer = rhythm_client.put(CHOICE_URL, json={"day": "2026-12-03", "choice": "make_up"})
+
+    assert answer.status_code == 200
+    assert answer.json() == rhythm_client.get("/api/today").json()
+
+
+def test_proposal_can_be_accepted_and_taken_back(rhythm_client: TestClient) -> None:
+    assert choose(rhythm_client, "make_up") == 200
+
+    found = content(rhythm_client)
+    assert found["recommendation"]["rule"] == "make_up"
+    assert found["headline"] == "Diese Woche ein Lauf. Heute darf es schneller werden."
+    assert found["proposal"]["choice"] == "make_up"
+
+    assert choose(rhythm_client, None) == 200
+    found = content(rhythm_client)
+    assert found["recommendation"]["rule"] == "rhythm_rest"
+    assert found["proposal"]["choice"] is None
+
+
+def test_proposal_can_be_declined_and_changed(rhythm_client: TestClient) -> None:
+    choose(rhythm_client, "skip")
+
+    found = content(rhythm_client)
+    assert found["recommendation"]["rule"] == "rhythm_rest"
+    assert found["proposal"]["choice"] == "skip"
+
+    choose(rhythm_client, "make_up")
+    assert content(rhythm_client)["recommendation"]["rule"] == "make_up"
+
+
+def test_choice_is_kept_after_restart(rhythm_client: TestClient, tmp_path: Path) -> None:
+    choose(rhythm_client, "skip")
+
+    app = create_app(tmp_path / "test.db")
+    app.dependency_overrides[get_now] = lambda: THURSDAY_NOW
+    with TestClient(app) as restarted:
+        assert content(restarted)["proposal"]["choice"] == "skip"
+
+
+@pytest.mark.parametrize("day", ["2026-12-02", "2026-12-04"])
+def test_choice_for_another_day_is_rejected(rhythm_client: TestClient, day: str) -> None:
+    """Die Seite kann noch von gestern offen sein."""
+    assert choose(rhythm_client, "make_up", day) == 409
+    assert content(rhythm_client)["recommendation"]["rule"] == "rhythm_rest"
+
+
+def test_choice_only_applies_to_its_day(rhythm_client: TestClient) -> None:
+    """Am Sonntag steht ein anderer Vorschlag an, der lange Lauf vom Samstag."""
+    choose(rhythm_client, "make_up")
+    app: Any = rhythm_client.app
+    app.dependency_overrides[get_now] = lambda: THURSDAY_NOW + timedelta(days=3)
+
+    found = content(rhythm_client)
+    assert found["proposal"]["missed_day"] == "2026-12-05"
+    assert found["proposal"]["choice"] is None
+    assert found["recommendation"]["rule"] == "rhythm_rest"
+
+
+@pytest.mark.parametrize("choice", ["yes", "", 1])
+def test_unknown_choice_is_rejected(rhythm_client: TestClient, choice: object) -> None:
+    assert choose(rhythm_client, choice) == 422
+
+
+def test_choice_without_proposal_is_rejected(client: TestClient) -> None:
+    assert choose(client, "make_up", "2026-12-02") == 409
+    client.put("/api/profile", json=PROFILE)
+    assert choose(client, "make_up", "2026-12-02") == 409
+    upload(client, fit(1))
+    assert choose(client, "make_up", "2026-12-02") == 409

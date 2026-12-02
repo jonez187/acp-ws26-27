@@ -184,26 +184,22 @@ def upload(client: TestClient, content: bytes) -> None:
     )
 
 
-def test_api_without_runs_and_profile(tmp_path: Path) -> None:
+def test_api_without_runs(tmp_path: Path) -> None:
     with make_client(tmp_path) as client:
         data = client.get("/api/dashboard").json()
 
-    assert (data["run_count"], data["planned_days"], data["comparison"]) == (0, None, None)
+    assert (data["run_count"], data["comparison"]) == (0, None)
     assert len(data["weeks"]) == 8
 
 
-def test_api_with_runs_and_profile(tmp_path: Path) -> None:
+def test_api_with_runs(tmp_path: Path) -> None:
     with make_client(tmp_path) as client:
         upload(client, make_fit(start=MONDAY, distance_m=10_000, timer_s=3000, elapsed_s=3600))
         week_ago = MONDAY - timedelta(weeks=1)
         upload(client, make_fit(start=week_ago, distance_m=8_000, timer_s=2800, elapsed_s=2900))
-        client.put(
-            "/api/profile",
-            json={"goal": "10k", "experience_level": "beginner", "running_days": 3},
-        )
         data = client.get("/api/dashboard").json()
 
-    assert (data["run_count"], data["planned_days"]) == (2, 3)
+    assert data["run_count"] == 2
     assert data["weeks"][-1] == {
         "start": "2026-11-30",
         "iso_week": 49,
