@@ -109,6 +109,20 @@ class DayReaction(Base):
     reaction: Mapped[str]
 
 
+class PlannedWorkout(Base):
+    """Intervalle, die an einem Tag angenommen oder bestätigt wurden (US-17).
+
+    Läuft man sie ohne aufgezeichnete Runden, zählen sie trotzdem für die nächste Stufe.
+    """
+
+    __tablename__ = "planned_workout"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    count: Mapped[int]
+    work_s: Mapped[int]
+    rest_s: Mapped[int]
+
+
 class ActivityDetailsRecord(Base):
     """Messpunkte, Runden und Pausen eines Laufs, siehe app/activity_import/details.py.
 

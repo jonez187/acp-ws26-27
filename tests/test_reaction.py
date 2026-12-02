@@ -61,7 +61,7 @@ def test_unwell_also_with_too_little_data() -> None:
 def test_unwell_also_after_accepting_a_proposal() -> None:
     thursday = DAY + timedelta(days=1)
 
-    result = advise(thursday, without=[DAY], choice="make_up", reaction="unwell")
+    result = advise(thursday, without=[DAY], choice="accept", reaction="unwell")
 
     assert result.rule == "unwell"
 
@@ -73,7 +73,7 @@ def test_unwell_also_after_accepting_a_proposal() -> None:
     ("day", "planned"),
     [
         (DAY - timedelta(days=1), "Geplant war: locker, 50–60 min"),
-        (DAY, "Geplant war: hart, 45–50 min"),
+        (DAY, "Geplant war: hart, 45–50 min"),  # Schwelle 3 × 8 nach 4 × 4
         (DAY + timedelta(days=3), "Geplant war: lang, 75–80 min"),
     ],
 )
@@ -130,11 +130,30 @@ def test_less_time_keeps_the_general_hint() -> None:
 def test_less_time_replaces_an_accepted_make_up() -> None:
     thursday = DAY + timedelta(days=1)
 
-    result = advise(thursday, without=[DAY], choice="make_up", reaction="less_time")
+    result = advise(thursday, without=[DAY], choice="accept", reaction="less_time")
 
     assert result.rule == "less_time"
     assert result.facts[1] == "Geplant war: hart, 45–50 min"
     # Solange weniger Zeit gilt, wird nichts zum Nachholen angeboten.
+    assert result.proposal is None
+
+
+def test_less_time_replaces_an_accepted_offer() -> None:
+    """Dienstag, Donnerstag und Samstag locker: Am Dienstag wird hart angeboten."""
+    easy = {1: 50, 3: 50, 5: 50}
+    runs = [
+        Run(index, DAY - timedelta(days=days), 8000, easy[(DAY - timedelta(days=days)).weekday()], False)
+        for index, days in enumerate(range(35, 0, -1))
+        if (DAY - timedelta(days=days)).weekday() in easy
+    ]
+    tuesday = History(DAY - timedelta(days=1), [run for run in runs if run.day < DAY - timedelta(days=1)])
+
+    accepted = recommend("10k", tuesday, True, "accept")
+    result = recommend("10k", tuesday, True, "accept", "less_time")
+
+    assert accepted.rule == "hard_offer"
+    assert result.rule == "less_time"
+    assert result.facts[1] == "Geplant war: hart, 35–40 min"
     assert result.proposal is None
 
 
@@ -313,7 +332,7 @@ def test_proposal_is_hidden_while_unwell(tmp_path: Path) -> None:
 
         react(found_client, "unwell", "2026-12-03")
         assert content(found_client)["proposal"] is None
-        choice = {"day": "2026-12-03", "choice": "make_up"}
+        choice = {"day": "2026-12-03", "choice": "accept"}
         assert found_client.put("/api/today/choice", json=choice).status_code == 409
 
         react(found_client, None, "2026-12-03")

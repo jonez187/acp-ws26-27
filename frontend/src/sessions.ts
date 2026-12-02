@@ -1,4 +1,4 @@
-import type { Intervals, RunKind, Session, SessionKind } from './api/today'
+import type { Focus, Intervals, RunKind, Session, SessionKind } from './api/today'
 
 /** Ein Abschnitt im Ablauf. Die Dauer bestimmt nur das Verhältnis der Breiten. */
 export type SessionStep = { minutes: number; effort: 'easy' | 'hard' }
@@ -45,17 +45,33 @@ function intervalSteps({ count, work_s: work, rest_s: rest }: Intervals): Sessio
   return [warmUp, ...blocks.flat(), warmUp]
 }
 
+const FOCUS_TEXTS: Record<Focus, { name: string; pace: string; feeling: string }> = {
+  threshold: {
+    name: 'Schwellenintervalle',
+    pace: 'angenehm hart',
+    feeling: 'Angenehm hart heißt: Kurze Sätze gehen noch.',
+  },
+  vo2max: {
+    name: 'VO2max-Intervalle',
+    pace: 'zügig',
+    feeling: 'Zügig heißt: Du bringst nur noch einzelne Worte heraus.',
+  },
+}
+
 /** Texte und Ablauf einer Einheit. Entschieden wird im Backend. */
-export function describeSession({ kind, intervals }: Session): SessionText {
+export function describeSession({ kind, intervals, focus }: Session): SessionText {
   if (kind === 'hard' && intervals) {
-    const work = `${intervals.count} × ${formatSpan(intervals.work_s)}`
+    // Geschützte Leerzeichen, damit "3 × 5 Minuten" nicht auseinanderbricht.
+    const work = `${intervals.count} × ${formatSpan(intervals.work_s).replace(' ', ' ')}`
+    const texts = focus ? FOCUS_TEXTS[focus] : null
     return {
-      title: `Intervalle ${work}`,
+      title: `${texts?.name ?? 'Intervalle'} ${work}`,
       intensity: 'hart',
       summary:
-        `${WARM_UP_MINUTES} Minuten locker einlaufen, dann ${work} zügig mit ` +
+        `${WARM_UP_MINUTES} Minuten locker einlaufen, dann ${work} ${texts?.pace ?? 'zügig'} mit ` +
         `${formatSpan(intervals.rest_s)} Traben dazwischen, zum Schluss ${WARM_UP_MINUTES} ` +
-        'Minuten auslaufen. Wähle das Tempo so, dass du alle Abschnitte gleich schnell schaffst.',
+        'Minuten auslaufen. ' +
+        (texts?.feeling ?? 'Wähle das Tempo so, dass du alle Abschnitte gleich schnell schaffst.'),
       steps: intervalSteps(intervals),
     }
   }

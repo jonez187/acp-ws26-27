@@ -7,13 +7,17 @@ export type SessionKind = 'rest' | 'short' | 'easy' | 'long' | 'hard'
 export type RunKind = 'hard' | 'long' | 'easy' | 'unknown'
 
 export type Intervals = { count: number; work_s: number; rest_s: number }
+/** Schwellen- oder VO2max-Intervalle. */
+export type Focus = 'threshold' | 'vo2max'
 
 export type Session = {
   kind: SessionKind
   /** Spanne, null beim Ruhetag. */
   minutes: [number, number] | null
-  /** Nur bei harten Einheiten. */
+  /** Nur bei harten Einheiten: Ablauf, Art und Stufe (1 bis 3). */
   intervals: Intervals | null
+  focus: Focus | null
+  stage: number | null
 }
 
 export type Recommendation = {
@@ -27,13 +31,15 @@ export type Recommendation = {
   facts: string[]
 }
 
-export type ProposalChoice = 'make_up' | 'skip'
+export type ProposalChoice = 'accept' | 'decline'
 /** Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so. */
 export type Reaction = 'fits' | 'less_time' | 'unwell'
 
-/** Vorschlag, eine ausgefallene Einheit nachzuholen. */
+/** Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker. */
 export type Proposal = {
-  missed_day: string
+  kind: 'make_up' | 'offer'
+  /** Nur beim Nachholen. */
+  missed_day: string | null
   session: Session
   /** null: noch nicht entschieden. */
   choice: ProposalChoice | null
