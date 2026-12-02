@@ -6,13 +6,14 @@ zum Tag die Empfehlung an (US-08).
 """
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from statistics import median_low
-from typing import Literal
+from typing import Literal, cast
 
 from app.coach.rhythm import DemandingKind, Habit, Rhythm
+from app.coach.workouts import Focus, Workout, next_workout
 from app.coach.training import (
     LOOKBACK_DAYS,
     LOOKBACK_WEEKS,
@@ -47,10 +48,12 @@ RuleId = Literal[
     "hard_run_due",
     "easy",
     "make_up",
+    "hard_offer",
     "unwell",
     "less_time",
 ]
-ProposalChoice = Literal["make_up", "skip"]
+ProposalKind = Literal["make_up", "offer"]
+ProposalChoice = Literal["accept", "decline"]
 # Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so.
 Reaction = Literal["fits", "less_time", "unwell"]
 
@@ -62,6 +65,11 @@ MIN_LONGEST_FOR_HARD = 40
 # Harte Einheiten ohne erkannten Rhythmus gibt es erst nach regelmäßigen Wochen.
 REGULAR_RUN_DAYS, REGULAR_WEEKS = 2, 3
 GOALS_WITH_LONG_RUN = {"half_marathon": "Halbmarathon", "marathon": "Marathon"}
+# Harte Einheiten bietet der Coach an, wenn der Rhythmus keine hat: bei diesen Zielen
+# jede Woche, sonst alle zwei Wochen. Gezählt wird ab dem Tag davor.
+OFFER_GOALS = {"10k", "half_marathon", "marathon"}
+OFFER_EVERY_DAYS, OFFER_EVERY_DAYS_OTHERWISE = 6, 13
+OFFER_MIN_RUN_DAYS = 3
 
 # Alle Dauern in Minuten.
 STEP = 5
@@ -72,9 +80,6 @@ SHORT_MINIMUM = (20, 25)
 LONG_FACTORS = (0.95, 1.05)
 # Der erste lange Lauf, bezogen auf die Grenze, ab der ein Lauf lang ist.
 FIRST_LONG_FACTOR = 1.1
-TEMPLATE = Intervals(count=5, work_s=180, rest_s=120)
-WARM_UP_AND_COOL_DOWN = 20
-HARD_MAX = 75
 # Bei weniger Zeit ein lockerer Lauf dieser Länge, aber nie länger als geplant.
 LESS_TIME = (20, 30)
 
@@ -92,8 +97,10 @@ class Session:
     kind: SessionKind
     # Spanne in Minuten, None beim Ruhetag.
     minutes: tuple[int, int] | None = None
-    # Nur bei harten Einheiten.
+    # Nur bei harten Einheiten: Ablauf, Art und Stufe (1 bis 3).
     intervals: Intervals | None = None
+    focus: Focus | None = None
+    stage: int | None = None
 
 
 REST = Session("rest")
@@ -101,11 +108,16 @@ REST = Session("rest")
 
 @dataclass(frozen=True)
 class Proposal:
-    """Vorschlag, eine ausgefallene Einheit nachzuholen. Entschieden wird in der App."""
+    """Vorschlag, über den in der App entschieden wird.
 
-    missed_day: date
+    make_up: eine ausgefallene Einheit nachholen. offer: heute hart statt locker laufen.
+    """
+
+    kind: ProposalKind
     session: Session
     choice: ProposalChoice | None
+    # Nur beim Nachholen.
+    missed_day: date | None = None
 
 
 @dataclass(frozen=True)
@@ -149,10 +161,12 @@ def recommend(
     is_today: bool,
     choice: ProposalChoice | None = None,
     reaction: Reaction | None = None,
+    decided_days: Collection[date] = (),
 ) -> Recommendation:
     """Empfehlung für den Tag der Rückschau.
 
-    choice: Entscheidung zum Vorschlag. reaction: Rückmeldung zum Tag.
+    choice: Entscheidung zum Vorschlag dieses Tages. reaction: Rückmeldung zum Tag.
+    decided_days: Tage, an denen über einen Vorschlag entschieden wurde.
     """
     if reaction == "unwell":
         # Das Befinden geht vor, auch bei zu wenig Daten. Vorgeschlagen wird nichts.
@@ -161,9 +175,13 @@ def recommend(
     recommendation = next(
         found for rule in _RULES if (found := rule(situation)) is not None
     )
-    proposal = _proposal(situation, recommendation, choice)
-    if proposal and proposal.choice == "make_up":
-        recommendation = _make_up(situation, proposal)
+    proposal = _proposal(situation, recommendation, choice) or _offer(
+        situation, recommendation, choice, decided_days
+    )
+    if proposal and proposal.choice == "accept":
+        recommendation = (_make_up if proposal.kind == "make_up" else _hard_offer)(
+            situation, proposal
+        )
     elif proposal:
         recommendation = replace(recommendation, proposal=proposal)
     if reaction == "less_time" and recommendation.session.kind != "rest":
@@ -353,12 +371,13 @@ def _rhythm_hard(situation: Situation) -> Recommendation | None:
     if situation.habit != "hard":
         return None
     history = situation.history
+    workout = next_workout(history)
     return Recommendation(
         rule="rhythm_hard",
         rule_text="in deinem Rhythmus ein harter Tag",
-        session=_hard_session(history),
+        session=_hard_session(workout),
         alternatives=[_easy_session(history), *_easier(history)],
-        facts=[_habit_fact(situation, "hard"), *_intervals_facts(history)],
+        facts=[_habit_fact(situation, "hard"), *workout.facts],
         used_runs=_habit_runs(situation, "hard"),
     )
 
@@ -416,7 +435,7 @@ def _hard_run_due(situation: Situation) -> Recommendation | None:
     week = history.between(1, WEEK_BEFORE)
     if situation.has_habit("hard") or history.longest.minutes < MIN_LONGEST_FOR_HARD:
         return None
-    regular = [days for days in map(_days, history.weeks) if len(days) >= REGULAR_RUN_DAYS]
+    regular = _regular_weeks(history)
     if len(regular) < REGULAR_WEEKS:
         return None
     # Auch ein unklarer Lauf (None) könnte hart gewesen sein.
@@ -425,15 +444,16 @@ def _hard_run_due(situation: Situation) -> Recommendation | None:
     # Vor einem harten oder langen Tag im Rhythmus ist kein Platz.
     if situation.rhythm.exists and situation.rhythm.after(1) in ("hard", "long"):
         return None
+    workout = next_workout(history)
     return Recommendation(
         rule="hard_run_due",
         rule_text="nichts Hartes in den 6 Tagen davor",
-        session=_hard_session(history),
+        session=_hard_session(workout),
         alternatives=[_easy_session(history), *_easier(history)],
         facts=[
             _last_hard_fact(history),
-            _running_days_fact(history),
             f"Regelmäßige Wochen: {len(regular)} von {LOOKBACK_WEEKS}",
+            *workout.facts,
         ],
         used_runs=_with_last_hard(week, history),
     )
@@ -476,7 +496,7 @@ _RULES: list[Callable[[Situation], Recommendation | None]] = [
 ]
 
 
-# --- Ausgefallene Einheiten ---
+# --- Vorschläge: ausgefallene Einheiten nachholen, harte Einheit statt locker ---
 
 
 def _proposal(
@@ -491,20 +511,67 @@ def _proposal(
     if any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history):
         return None
     return Proposal(
-        missed_day=history.day - timedelta(days=rhythm.missed.days_before),
+        kind="make_up",
         session=_session_of_kind(history, rhythm.missed.kind),
         choice=choice,
+        missed_day=history.day - timedelta(days=rhythm.missed.days_before),
+    )
+
+
+def _offer(
+    situation: Situation,
+    recommendation: Recommendation,
+    choice: ProposalChoice | None,
+    decided_days: Collection[date],
+) -> Proposal | None:
+    """Eine harte Einheit an einem lockeren Tag, wenn der Rhythmus keine hat."""
+    history, rhythm = situation.history, situation.rhythm
+    if recommendation.rule != "rhythm_easy" or situation.has_habit("hard"):
+        return None
+    if history.usual_days < OFFER_MIN_RUN_DAYS or len(_regular_weeks(history)) < REGULAR_WEEKS:
+        return None
+    if history.longest.minutes < MIN_LONGEST_FOR_HARD:
+        return None
+    # Nicht direkt neben einem harten oder langen Tag.
+    if rhythm.after(-1) in ("hard", "long") or rhythm.after(1) in ("hard", "long"):
+        return None
+    every = OFFER_EVERY_DAYS if situation.goal in OFFER_GOALS else OFFER_EVERY_DAYS_OTHERWISE
+    # Nach einer harten Einheit oder einer Entscheidung erst wieder nach dieser Zeit.
+    if any(run.is_hard is not False for run in history.between(1, every)):
+        return None
+    if any(1 <= (history.day - day).days <= every for day in decided_days):
+        return None
+    return Proposal(kind="offer", session=_hard_session(next_workout(history)), choice=choice)
+
+
+def _hard_offer(situation: Situation, proposal: Proposal) -> Recommendation:
+    history = situation.history
+    workout = next_workout(history)
+    every = "jede Woche" if situation.goal in OFFER_GOALS else "alle zwei Wochen"
+    return Recommendation(
+        rule="hard_offer",
+        rule_text="Angebot angenommen: hart statt locker",
+        session=proposal.session,
+        alternatives=[_easy_session(history), *_easier(history)],
+        facts=[
+            f"In deinem Rhythmus gibt es keinen harten Tag, daher das Angebot {every}.",
+            _last_hard_fact(history),
+            *workout.facts,
+        ],
+        used_runs=_with_last_hard([], history),
+        proposal=proposal,
     )
 
 
 def _make_up(situation: Situation, proposal: Proposal) -> Recommendation:
     history = situation.history
     kind = proposal.session.kind
+    missed_day = cast(date, proposal.missed_day)
     facts = [
-        f"Ausgefallen: {day_text(proposal.missed_day)}, {'hart' if kind == 'hard' else 'lang'}",
+        f"Ausgefallen: {day_text(missed_day)}, {'hart' if kind == 'hard' else 'lang'}",
         "Am Tag danach steht nichts Hartes oder Langes an.",
     ]
-    facts += _intervals_facts(history) if kind == "hard" else [_long_runs_fact(history)]
+    facts += next_workout(history).facts if kind == "hard" else [_long_runs_fact(history)]
     return Recommendation(
         rule="make_up",
         rule_text="ausgefallene Einheit nachholen",
@@ -512,7 +579,7 @@ def _make_up(situation: Situation, proposal: Proposal) -> Recommendation:
         alternatives=[_easy_session(history), *_easier(history)],
         facts=facts,
         used_runs=situation.rhythm.runs_behind(
-            proposal.missed_day.weekday(), "hard" if kind == "hard" else "long"
+            missed_day.weekday(), "hard" if kind == "hard" else "long"
         ),
         proposal=proposal,
     )
@@ -522,7 +589,7 @@ def _make_up(situation: Situation, proposal: Proposal) -> Recommendation:
 
 
 def _session_of_kind(history: History, kind: DemandingKind) -> Session:
-    return _hard_session(history) if kind == "hard" else _long_session(history)
+    return _hard_session(next_workout(history)) if kind == "hard" else _long_session(history)
 
 
 def _easy_session(history: History) -> Session:
@@ -551,19 +618,9 @@ def _long_session(history: History) -> Session:
     return Session("long", _span(first, min(_rounded(high), LONG_MAX_MINUTES)))
 
 
-def _hard_session(history: History) -> Session:
-    """Wie die zuletzt erkannten Intervalle, sonst eine feste Vorlage."""
-    last = history.last_with_intervals
-    intervals = last.intervals if last and last.intervals else TEMPLATE
-    if _total_minutes(intervals) > HARD_MAX:
-        intervals = TEMPLATE
-    low = STEP * math.floor(_total_minutes(intervals) / STEP)
-    return Session("hard", _span(low, low), intervals)
-
-
-def _total_minutes(intervals: Intervals) -> float:
-    seconds = intervals.count * intervals.work_s + (intervals.count - 1) * intervals.rest_s
-    return WARM_UP_AND_COOL_DOWN + seconds / 60
+def _hard_session(workout: Workout) -> Session:
+    low = STEP * math.floor(workout.total_minutes / STEP)
+    return Session("hard", _span(low, low), workout.intervals, workout.focus, workout.stage)
 
 
 def _rounded(minutes: float) -> int:
@@ -586,6 +643,10 @@ def _easier(history: History) -> list[Session]:
 
 def _days(runs: list[Run]) -> set[date]:
     return {run.day for run in runs}
+
+
+def _regular_weeks(history: History) -> list[set[date]]:
+    return [days for days in map(_days, history.weeks) if len(days) >= REGULAR_RUN_DAYS]
 
 
 def _has_long_run(history: History) -> bool:
@@ -635,14 +696,6 @@ def _habit_fact(situation: Situation, kind: Habit) -> str:
     weekday = weekday_text(situation.history.day.weekday())
     days = sorted(_days(_habit_runs(situation, kind)))
     return f"{weekday}s meist {names[kind]}: {dates_text(days)}"
-
-
-def _intervals_facts(history: History) -> list[str]:
-    last = history.last_with_intervals
-    if last is None or last.intervals is None:
-        return ["Aus deinen Runden lassen sich keine Intervalle ablesen, daher die Vorlage."]
-    minutes = f"{last.intervals.work_s / 60:g}".replace(".", ",")
-    return [f"Deine letzten Intervalle: {last.intervals.count} × {minutes} min, {day_text(last.day)}"]
 
 
 def _last_hard_fact(history: History) -> str:

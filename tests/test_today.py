@@ -198,8 +198,16 @@ def test_complete_answer(client: TestClient) -> None:
         "rule": "day_after_hard_or_long",
         "rule_text": "am Tag davor hart oder lang gelaufen",
         "is_general": False,
-        "session": {"kind": "short", "minutes": [25, 35], "intervals": None},
-        "alternatives": [{"kind": "rest", "minutes": None, "intervals": None}],
+        "session": {
+            "kind": "short",
+            "minutes": [25, 35],
+            "intervals": None,
+            "focus": None,
+            "stage": None,
+        },
+        "alternatives": [
+            {"kind": "rest", "minutes": None, "intervals": None, "focus": None, "stage": None}
+        ],
         "facts": [
             "Gestern: 45 min, hart",
             "Deine übliche Dauer in den letzten vier Wochen: 45 min",
@@ -338,30 +346,33 @@ def test_proposal_is_shown(rhythm_client: TestClient) -> None:
 
     assert found["recommendation"]["rule"] == "rhythm_rest"
     assert found["proposal"] == {
+        "kind": "make_up",
         "missed_day": "2026-12-02",
         "session": {
             "kind": "hard",
-            "minutes": [40, 45],
-            "intervals": {"count": 5, "work_s": 180, "rest_s": 120},
+            "minutes": [35, 40],
+            "intervals": {"count": 3, "work_s": 300, "rest_s": 120},
+            "focus": "threshold",
+            "stage": 1,
         },
         "choice": None,
     }
 
 
 def test_answer_contains_the_changed_page(rhythm_client: TestClient) -> None:
-    answer = rhythm_client.put(CHOICE_URL, json={"day": "2026-12-03", "choice": "make_up"})
+    answer = rhythm_client.put(CHOICE_URL, json={"day": "2026-12-03", "choice": "accept"})
 
     assert answer.status_code == 200
     assert answer.json() == rhythm_client.get("/api/today").json()
 
 
 def test_proposal_can_be_accepted_and_taken_back(rhythm_client: TestClient) -> None:
-    assert choose(rhythm_client, "make_up") == 200
+    assert choose(rhythm_client, "accept") == 200
 
     found = content(rhythm_client)
     assert found["recommendation"]["rule"] == "make_up"
     assert found["headline"] == "Diese Woche ein Lauf. Heute darf es schneller werden."
-    assert found["proposal"]["choice"] == "make_up"
+    assert found["proposal"]["choice"] == "accept"
 
     assert choose(rhythm_client, None) == 200
     found = content(rhythm_client)
@@ -370,35 +381,35 @@ def test_proposal_can_be_accepted_and_taken_back(rhythm_client: TestClient) -> N
 
 
 def test_proposal_can_be_declined_and_changed(rhythm_client: TestClient) -> None:
-    choose(rhythm_client, "skip")
+    choose(rhythm_client, "decline")
 
     found = content(rhythm_client)
     assert found["recommendation"]["rule"] == "rhythm_rest"
-    assert found["proposal"]["choice"] == "skip"
+    assert found["proposal"]["choice"] == "decline"
 
-    choose(rhythm_client, "make_up")
+    choose(rhythm_client, "accept")
     assert content(rhythm_client)["recommendation"]["rule"] == "make_up"
 
 
 def test_choice_is_kept_after_restart(rhythm_client: TestClient, tmp_path: Path) -> None:
-    choose(rhythm_client, "skip")
+    choose(rhythm_client, "decline")
 
     app = create_app(tmp_path / "test.db")
     app.dependency_overrides[get_now] = lambda: THURSDAY_NOW
     with TestClient(app) as restarted:
-        assert content(restarted)["proposal"]["choice"] == "skip"
+        assert content(restarted)["proposal"]["choice"] == "decline"
 
 
 @pytest.mark.parametrize("day", ["2026-12-02", "2026-12-04"])
 def test_choice_for_another_day_is_rejected(rhythm_client: TestClient, day: str) -> None:
     """Die Seite kann noch von gestern offen sein."""
-    assert choose(rhythm_client, "make_up", day) == 409
+    assert choose(rhythm_client, "accept", day) == 409
     assert content(rhythm_client)["recommendation"]["rule"] == "rhythm_rest"
 
 
 def test_choice_only_applies_to_its_day(rhythm_client: TestClient) -> None:
     """Am Sonntag steht ein anderer Vorschlag an, der lange Lauf vom Samstag."""
-    choose(rhythm_client, "make_up")
+    choose(rhythm_client, "accept")
     app: Any = rhythm_client.app
     app.dependency_overrides[get_now] = lambda: THURSDAY_NOW + timedelta(days=3)
 
@@ -414,8 +425,8 @@ def test_unknown_choice_is_rejected(rhythm_client: TestClient, choice: object) -
 
 
 def test_choice_without_proposal_is_rejected(client: TestClient) -> None:
-    assert choose(client, "make_up", "2026-12-02") == 409
+    assert choose(client, "accept", "2026-12-02") == 409
     client.put("/api/profile", json=PROFILE)
-    assert choose(client, "make_up", "2026-12-02") == 409
+    assert choose(client, "accept", "2026-12-02") == 409
     upload(client, fit(1))
-    assert choose(client, "make_up", "2026-12-02") == 409
+    assert choose(client, "accept", "2026-12-02") == 409

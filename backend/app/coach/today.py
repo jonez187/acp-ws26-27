@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 
 from app.coach.rules import ProposalChoice, Reaction, Recommendation, SessionKind, recommend
-from app.coach.training import History, RunKind, StoredRun, classify_runs
+from app.coach.training import History, Intervals, RunKind, StoredRun, classify_runs
 from app.coach.wording import runs_text
 
 _HEADLINES: dict[SessionKind, str] = {
@@ -56,14 +56,16 @@ def build_today(
     timezone: tzinfo | None = None,
     choices: Mapping[date, ProposalChoice] | None = None,
     reactions: Mapping[date, Reaction] | None = None,
+    planned: Mapping[date, Intervals] | None = None,
 ) -> Today | None:
     """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners.
 
     choices, reactions: Entscheidungen zu Vorschlägen und Rückmeldungen zum Tag. Sie gelten
-    nur für ihren Tag.
+    nur für ihren Tag. planned: an einem Tag geplante Intervalle.
     """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
-    runs = classify_runs([run for run in stored if run.start_time <= now], max_hr, timezone)
+    current = [run for run in stored if run.start_time <= now]
+    runs = classify_runs(current, max_hr, timezone, planned)
     if not runs:
         return None
 
@@ -78,9 +80,12 @@ def build_today(
     week = [WeekDay(day, [run for run in summaries if run.day == day]) for day in days]
 
     choice = (choices or {}).get(history.day)
+    decided = set(choices or {})
     reaction = (reactions or {}).get(history.day)
-    recommendation = recommend(goal, history, is_today, choice, reaction)
-    planned = recommend(goal, history, is_today, choice) if reaction else recommendation
+    recommendation = recommend(goal, history, is_today, choice, reaction, decided)
+    without_reaction = (
+        recommend(goal, history, is_today, choice, decided_days=decided) if reaction else recommendation
+    )
     used_ids = {run.id for run in recommendation.used_runs}
     return Today(
         today=today,
@@ -88,7 +93,7 @@ def build_today(
         headline=_headline(sum(len(entry.runs) for entry in week), recommendation, is_today),
         recommendation=recommendation,
         reaction=reaction,
-        can_shorten=planned.session.kind != "rest",
+        can_shorten=without_reaction.session.kind != "rest",
         used_runs=[run for run in summaries if run.id in used_ids],
         week=week,
         last_run=summaries[-1],

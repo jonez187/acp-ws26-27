@@ -18,7 +18,11 @@ from app.coach.wording import minutes_text
 DAY = date(2026, 12, 1)
 RunSpec = tuple[int, float] | tuple[int, float, bool | None]
 
-TEMPLATE = Intervals(5, 180, 120)
+THRESHOLD_1 = Intervals(3, 300, 120)
+THRESHOLD_3 = Intervals(3, 480, 120)
+FIRST_HARD = Session("hard", (35, 40), THRESHOLD_1, "threshold", 1)
+# Nach 4 × 4 (VO2max, Stufe 3) kommt Schwelle auf Stufe 3.
+AFTER_FOUR_BY_FOUR = Session("hard", (45, 50), THRESHOLD_3, "threshold", 3)
 FOUR_BY_FOUR = Intervals(4, 240, 180)
 
 # Vier Wochen mit wechselnden Tagen. Der letzte harte Lauf war vor 11, der letzte lange vor
@@ -350,12 +354,13 @@ def test_hard_run_when_nothing_hard_in_six_days() -> None:
     result = advise(BASE)
 
     assert result.rule == "hard_run_due"
-    assert result.session == Session("hard", (40, 45), TEMPLATE)
+    assert result.session == FIRST_HARD
     assert kinds(result) == ["easy", "short", "rest"]
     assert result.facts == [
         "Letzte harte Einheit: Freitag, 20.11., 11 Tage vorher",
-        "Seit Mittwoch, 25.11.: 2 von üblicherweise 3 Lauftagen",
         "Regelmäßige Wochen: 4 von 4",
+        "Diesmal Schwelle",
+        "Noch keine Intervalle erkannt, daher der Einstieg",
     ]
     # Der letzte harte und die Läufe der letzten sechs Tage.
     assert [(DAY - run.day).days for run in result.used_runs] == [11, 6, 3]
@@ -400,7 +405,7 @@ def test_hard_run_needs_regular_weeks() -> None:
 
     result = advise(three_weeks, goal="10k")
     assert result.rule == "hard_run_due"
-    assert result.facts[2] == "Regelmäßige Wochen: 3 von 4"
+    assert result.facts[1] == "Regelmäßige Wochen: 3 von 4"
     assert advise(two_weeks, goal="10k").rule == "easy"
     # Zwei Läufe am selben Tag sind nur ein Lauftag.
     assert advise([*two_weeks, (16, 20)], goal="10k").rule == "easy"
@@ -479,6 +484,7 @@ def rhythm_advice(
     pattern: dict[int, tuple[float, bool]] | None = None,
     change: Callable[[Run], Run] = lambda run: run,
     weeks: int = 5,
+    decided_days: tuple[date, ...] = (),
 ) -> Recommendation:
     specs: Days = {}
     for days in range(1, 7 * weeks + 1):
@@ -490,14 +496,14 @@ def rhythm_advice(
         change(Run(index, current, 8000, *specs[current], FOUR_BY_FOUR if specs[current][1] else None))
         for index, current in enumerate(sorted(specs))
     ]
-    return recommend(goal, History(day, runs), True, choice)
+    return recommend(goal, History(day, runs), True, choice, decided_days=decided_days)
 
 
 @pytest.mark.parametrize(
     ("day", "rule", "session"),
     [
         (DI, "rhythm_easy", Session("easy", (50, 60))),
-        (MI, "rhythm_hard", Session("hard", (45, 50), FOUR_BY_FOUR)),
+        (MI, "rhythm_hard", AFTER_FOUR_BY_FOUR),
         (DO, "rhythm_rest", Session("rest")),
         (FR, "rhythm_rest", Session("rest")),
         (SA, "rhythm_long", Session("long", (75, 80))),
@@ -515,7 +521,8 @@ def test_a_whole_week_in_the_own_rhythm(day: date, rule: str, session: Session) 
 def test_facts_of_the_rhythm() -> None:
     assert rhythm_advice(MI).facts == [
         "Mittwochs meist hart: 28.10., 04.11., 11.11., 18.11., 25.11.",
-        "Deine letzten Intervalle: 4 × 4 min, Mittwoch, 25.11.",
+        "Diesmal Schwelle",
+        "Zuletzt VO2max: 4 × 4 min, Mittwoch, 25.11.",
     ]
     assert rhythm_advice(SA).facts == [
         "Samstags meist lang: 31.10., 07.11., 14.11., 21.11., 28.11.",
@@ -543,65 +550,45 @@ def test_alternatives_are_lighter() -> None:
     assert kinds(rhythm_advice(DO)) == []
 
 
-# --- Harte Einheit aus den eigenen Runden ---
+# --- Harte Einheit: Wechsel und Stufen (Einzelheiten in test_workouts.py) ---
 
 
-@pytest.mark.parametrize(
-    ("intervals", "minutes"),
-    [
-        (Intervals(4, 240, 180), (45, 50)),
-        (Intervals(3, 480, 180), (50, 55)),
-        (Intervals(5, 180, 120), (40, 45)),
-        (Intervals(10, 60, 60), (35, 40)),
-        (Intervals(5, 540, 150), (75, 80)),
-    ],
-)
-def test_intervals_are_taken_from_the_last_hard_run(
-    intervals: Intervals, minutes: tuple[int, int]
-) -> None:
-    result = rhythm_advice(
-        MI, change=lambda run: Run(run.id, run.day, 8000, run.minutes, run.is_hard, run.is_hard and intervals or None)
-    )
+def with_intervals(*by_day: tuple[date, Intervals]) -> Callable[[Run], Run]:
+    """Harte Läufe bekommen diese Intervalle, alle übrigen 4 × 4."""
+    found = dict(by_day)
 
-    assert result.session == Session("hard", minutes, intervals)
-
-
-def test_too_long_intervals_fall_back_to_the_template() -> None:
-    result = rhythm_advice(
-        MI, change=lambda run: Run(run.id, run.day, 8000, run.minutes, run.is_hard, run.is_hard and Intervals(6, 480, 180) or None)
-    )
-
-    assert result.session == Session("hard", (40, 45), TEMPLATE)
-
-
-def test_latest_intervals_count() -> None:
     def change(run: Run) -> Run:
-        intervals = Intervals(3, 480, 180) if run.day >= date(2026, 11, 25) else FOUR_BY_FOUR
-        return Run(run.id, run.day, 8000, run.minutes, run.is_hard, intervals if run.is_hard else None)
+        intervals = found.get(run.day, FOUR_BY_FOUR) if run.is_hard else None
+        return Run(run.id, run.day, 8000, run.minutes, run.is_hard, intervals)
 
-    result = rhythm_advice(MI, change=change)
-
-    assert result.session.intervals == Intervals(3, 480, 180)
-    assert result.facts[1] == "Deine letzten Intervalle: 3 × 8 min, Mittwoch, 25.11."
+    return change
 
 
-def test_half_minutes_are_written_with_a_comma() -> None:
-    result = rhythm_advice(
-        MI, change=lambda run: Run(run.id, run.day, 8000, run.minutes, run.is_hard, run.is_hard and Intervals(6, 150, 90) or None)
-    )
+def test_threshold_and_vo2max_alternate() -> None:
+    last_week = MI - timedelta(days=7)
+    after_threshold = rhythm_advice(MI, change=with_intervals((last_week, THRESHOLD_3)))
 
-    assert result.facts[1] == "Deine letzten Intervalle: 6 × 2,5 min, Mittwoch, 25.11."
+    assert after_threshold.session == Session("hard", (45, 50), FOUR_BY_FOUR, "vo2max", 3)
+    assert rhythm_advice(MI).session == AFTER_FOUR_BY_FOUR
 
 
-def test_without_recorded_laps_the_template_is_used() -> None:
+def test_without_recorded_laps_it_starts_with_threshold() -> None:
     result = rhythm_advice(
         MI, change=lambda run: Run(run.id, run.day, 8000, run.minutes, run.is_hard)
     )
 
-    assert result.session == Session("hard", (40, 45), TEMPLATE)
-    assert result.facts[1] == (
-        "Aus deinen Runden lassen sich keine Intervalle ablesen, daher die Vorlage."
-    )
+    assert result.session == FIRST_HARD
+    assert result.facts[1:] == [
+        "Diesmal Schwelle",
+        "Noch keine Intervalle erkannt, daher der Einstieg",
+    ]
+
+
+def test_hard_sessions_have_focus_and_stage() -> None:
+    for result in (rhythm_advice(MI), advise(BASE), rhythm_advice(DO, without=[MI])):
+        session = result.proposal.session if result.proposal else result.session
+        assert (session.kind, session.focus, session.stage) == ("hard", "threshold", session.stage)
+        assert session.stage in (1, 2, 3)
 
 
 # --- Schutzregeln gehen vor ---
@@ -673,32 +660,30 @@ def test_missed_hard_run_is_proposed_the_next_day() -> None:
     assert (result.rule, result.session) == ("rhythm_rest", Session("rest"))
     assert result.proposal
     assert result.proposal.missed_day == MI
-    assert result.proposal.session == Session("hard", (45, 50), FOUR_BY_FOUR)
+    assert result.proposal.session == AFTER_FOUR_BY_FOUR
     assert result.proposal.choice is None
 
 
 def test_accepted_proposal_becomes_the_recommendation() -> None:
-    result = rhythm_advice(DO, without=[MI], choice="make_up")
+    result = rhythm_advice(DO, without=[MI], choice="accept")
 
-    assert (result.rule, result.session) == (
-        "make_up",
-        Session("hard", (45, 50), FOUR_BY_FOUR),
-    )
-    assert result.proposal and result.proposal.choice == "make_up"
+    assert (result.rule, result.session) == ("make_up", AFTER_FOUR_BY_FOUR)
+    assert result.proposal and result.proposal.choice == "accept"
     assert result.facts == [
         "Ausgefallen: Mittwoch, 02.12., hart",
         "Am Tag danach steht nichts Hartes oder Langes an.",
-        "Deine letzten Intervalle: 4 × 4 min, Mittwoch, 25.11.",
+        "Diesmal Schwelle",
+        "Zuletzt VO2max: 4 × 4 min, Mittwoch, 25.11.",
     ]
     assert kinds(result) == ["easy", "short", "rest"]
     assert {run.day.weekday() for run in result.used_runs} == {2}
 
 
 def test_declined_proposal_keeps_the_recommendation() -> None:
-    result = rhythm_advice(DO, without=[MI], choice="skip")
+    result = rhythm_advice(DO, without=[MI], choice="decline")
 
     assert result.rule == "rhythm_rest"
-    assert result.proposal and result.proposal.choice == "skip"
+    assert result.proposal and result.proposal.choice == "decline"
 
 
 def test_no_proposal_on_the_day_before_a_hard_or_long_day() -> None:
@@ -708,7 +693,7 @@ def test_no_proposal_on_the_day_before_a_hard_or_long_day() -> None:
 
 @pytest.mark.parametrize("day", [SO, MO])
 def test_missed_long_run_is_proposed_for_two_days(day: date) -> None:
-    result = rhythm_advice(day, without=[SA], choice="make_up")
+    result = rhythm_advice(day, without=[SA], choice="accept")
 
     assert result.session == Session("long", (75, 80))
     assert result.facts == [
@@ -755,7 +740,7 @@ def test_no_proposal_without_rhythm() -> None:
 
 
 def test_choice_without_proposal_changes_nothing() -> None:
-    assert rhythm_advice(MI, choice="make_up") == rhythm_advice(MI)
+    assert rhythm_advice(MI, choice="accept") == rhythm_advice(MI)
 
 
 # --- Das Ziel ergänzt den Rhythmus ---
@@ -866,6 +851,153 @@ def test_mixed_day_can_be_a_rest_day() -> None:
     assert rhythm_advice(DO, extra=extra).rule == "running_days_reached"
 
 
+# --- Angebot: hart statt locker (US-17) ---
+
+# Dienstag, Donnerstag und Samstag locker, kein harter Tag.
+EASY_WEEK = {1: (50, False), 3: (50, False), 5: (50, False)}
+
+
+def offer_advice(day: date = DI, **changes: object) -> Recommendation:
+    changes.setdefault("pattern", EASY_WEEK)
+    changes.setdefault("goal", "10k")
+    return rhythm_advice(day, **changes)  # type: ignore[arg-type]
+
+
+def test_offer_on_an_easy_day() -> None:
+    result = offer_advice()
+
+    # Ohne Entscheidung bleibt der lockere Lauf.
+    assert (result.rule, result.session.kind) == ("rhythm_easy", "easy")
+    assert result.proposal
+    assert (result.proposal.kind, result.proposal.choice) == ("offer", None)
+    assert result.proposal.session == FIRST_HARD
+    assert result.proposal.missed_day is None
+
+
+def test_accepted_offer_becomes_the_recommendation() -> None:
+    result = offer_advice(choice="accept")
+
+    assert (result.rule, result.rule_text) == ("hard_offer", "Angebot angenommen: hart statt locker")
+    assert result.session == FIRST_HARD
+    assert result.facts == [
+        "In deinem Rhythmus gibt es keinen harten Tag, daher das Angebot jede Woche.",
+        "Letzte harte Einheit: keine in den letzten vier Wochen erkannt",
+        "Diesmal Schwelle",
+        "Noch keine Intervalle erkannt, daher der Einstieg",
+    ]
+    assert kinds(result) == ["easy", "short", "rest"]
+    assert result.proposal and result.proposal.choice == "accept"
+
+
+def test_declined_offer_keeps_the_easy_run() -> None:
+    result = offer_advice(choice="decline")
+
+    assert result.rule == "rhythm_easy"
+    assert result.proposal and result.proposal.choice == "decline"
+
+
+@pytest.mark.parametrize("goal", ["10k", "half_marathon", "marathon", "fitness"])
+def test_offer_for_every_goal(goal: str) -> None:
+    proposal = offer_advice(goal=goal).proposal
+
+    assert proposal and proposal.kind == "offer"
+
+
+def test_fitness_gets_the_offer_every_two_weeks() -> None:
+    assert offer_advice(goal="fitness", choice="accept").facts[0].endswith(
+        "daher das Angebot alle zwei Wochen."
+    )
+
+
+@pytest.mark.parametrize(
+    ("goal", "days", "offered"),
+    [
+        ("10k", 6, False),
+        ("10k", 7, True),
+        ("marathon", 6, False),
+        ("marathon", 7, True),
+        ("half_marathon", 7, True),
+        ("fitness", 7, False),
+        ("fitness", 13, False),
+        ("fitness", 14, True),
+    ],
+)
+def test_offer_waits_after_a_hard_run(goal: str, days: int, offered: bool) -> None:
+    hard: Days = {DI - timedelta(days=days): (40, True)}
+
+    assert (offer_advice(goal=goal, extra=hard).proposal is not None) is offered
+
+
+@pytest.mark.parametrize(("goal", "days", "offered"), [("10k", 6, False), ("10k", 7, True), ("fitness", 13, False), ("fitness", 14, True)])
+def test_offer_waits_after_a_decision(goal: str, days: int, offered: bool) -> None:
+    decided = (DI - timedelta(days=days),)
+
+    assert (offer_advice(goal=goal, decided_days=decided).proposal is not None) is offered
+
+
+def test_decision_of_the_same_day_does_not_block_the_offer() -> None:
+    assert offer_advice(decided_days=(DI,), choice="decline").proposal
+
+
+def test_no_offer_after_an_unknown_run() -> None:
+    assert offer_advice(extra={DI - timedelta(days=3): (40, None)}).proposal is None
+
+
+def test_no_offer_if_the_rhythm_has_a_hard_day() -> None:
+    assert rhythm_advice(DI, goal="10k").proposal is None
+    # Auch wenn der harte Tag (Freitag) diesmal ausfiel und lange genug her ist.
+    pattern = {1: (50, False), 3: (50, False), 4: (40, True), 5: (50, False)}
+    assert rhythm_advice(DI, goal="10k", pattern=pattern, without=[FR - timedelta(days=7)]).proposal is None
+
+
+def test_no_offer_next_to_a_long_day() -> None:
+    """Samstags lang: Donnerstag ist davor, Sonntag danach."""
+    pattern = {1: (50, False), 3: (50, False), 6: (80, False), 5: (50, False)}
+
+    assert offer_advice(DI, pattern=pattern).proposal
+    assert offer_advice(SA, pattern=pattern).proposal is None
+    assert offer_advice(MO, pattern={**pattern, 0: (50, False)}).proposal is None
+
+
+def test_no_offer_the_day_after_a_long_day_even_if_it_was_moved() -> None:
+    """Samstags lang, diesmal schon am Freitag. Sonntag ist trotzdem der Tag danach."""
+    pattern = {1: (50, False), 3: (50, False), 5: (80, False), 6: (50, False)}
+    moved = {FR - timedelta(days=7): (80.0, False)}
+
+    result = offer_advice(SO - timedelta(days=7), pattern=pattern, extra=moved, without=[SA - timedelta(days=7)])
+
+    assert result.rule == "rhythm_easy"
+    assert result.proposal is None
+
+
+def test_no_offer_with_fewer_than_three_running_days() -> None:
+    assert offer_advice(pattern={1: (50, False), 5: (50, False)}).proposal is None
+
+
+def test_no_offer_without_three_regular_weeks() -> None:
+    assert offer_advice(weeks=2).proposal is None
+    assert offer_advice(weeks=3).proposal
+
+
+def test_no_offer_if_the_longest_run_is_short() -> None:
+    short_week = {day: (35, False) for day in EASY_WEEK}
+
+    assert offer_advice(pattern=short_week).proposal is None
+
+
+def test_no_offer_on_a_free_day() -> None:
+    assert offer_advice(MI).proposal is None
+
+
+def test_missed_session_comes_before_the_offer() -> None:
+    """Der lange Lauf am Samstag fiel aus. Am Montag wird er angeboten, nicht Intervalle."""
+    pattern = {0: (50, False), 2: (50, False), 5: (80, False)}
+
+    result = offer_advice(MO, pattern=pattern, without=[SA])
+
+    assert result.proposal and result.proposal.kind == "make_up"
+
+
 # --- Für alle gemeinsam ---
 
 
@@ -884,7 +1016,7 @@ def test_same_data_same_recommendation() -> None:
         without_long_run(),
         advise(BASE),
         *[rhythm_advice(day) for day in (DI, MI, DO, FR, SA, SO, MO)],
-        rhythm_advice(DO, without=[MI], choice="make_up"),
+        rhythm_advice(DO, without=[MI], choice="accept"),
         rhythm_advice(MI, extra={DI - timedelta(days=1): (40, True)}),
         rhythm_advice(SA, pattern=ALL_EASY, goal="half_marathon"),
     ],
