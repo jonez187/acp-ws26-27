@@ -1,8 +1,8 @@
 """Die Regeln der Empfehlung. Sie werden von oben geprüft, die erste passende gewinnt.
 
 Gleiche Daten führen immer zur gleichen Empfehlung. Die Begründungen enthalten keine
-Namen und Orte, damit sie später an die KI gehen dürfen. Die Regel "Fühl mich nicht gut"
-aus dem Wiki kommt mit US-08 dazu.
+Namen und Orte, damit sie später an die KI gehen dürfen. Danach passt die Rückmeldung
+zum Tag die Empfehlung an (US-08).
 """
 
 import math
@@ -47,8 +47,12 @@ RuleId = Literal[
     "hard_run_due",
     "easy",
     "make_up",
+    "unwell",
+    "less_time",
 ]
 ProposalChoice = Literal["make_up", "skip"]
+# Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so.
+Reaction = Literal["fits", "less_time", "unwell"]
 
 MIN_RUNS, MIN_RUNS_DAYS = 3, 14
 # Zusammen mit dem Tag der Empfehlung eine Woche.
@@ -71,6 +75,16 @@ FIRST_LONG_FACTOR = 1.1
 TEMPLATE = Intervals(count=5, work_s=180, rest_s=120)
 WARM_UP_AND_COOL_DOWN = 20
 HARD_MAX = 75
+# Bei weniger Zeit ein lockerer Lauf dieser Länge, aber nie länger als geplant.
+LESS_TIME = (20, 30)
+
+_KIND_NAMES: dict[SessionKind, str] = {
+    "rest": "Ruhetag",
+    "short": "kurz und locker",
+    "easy": "locker",
+    "long": "lang",
+    "hard": "hart",
+}
 
 
 @dataclass(frozen=True)
@@ -130,19 +144,67 @@ class Situation:
 
 
 def recommend(
-    goal: str, history: History, is_today: bool, choice: ProposalChoice | None = None
+    goal: str,
+    history: History,
+    is_today: bool,
+    choice: ProposalChoice | None = None,
+    reaction: Reaction | None = None,
 ) -> Recommendation:
-    """Empfehlung für den Tag der Rückschau. choice: Entscheidung zum Vorschlag."""
+    """Empfehlung für den Tag der Rückschau.
+
+    choice: Entscheidung zum Vorschlag. reaction: Rückmeldung zum Tag.
+    """
+    if reaction == "unwell":
+        # Das Befinden geht vor, auch bei zu wenig Daten. Vorgeschlagen wird nichts.
+        return _unwell()
     situation = Situation(goal, history, Rhythm(history), is_today)
     recommendation = next(
         found for rule in _RULES if (found := rule(situation)) is not None
     )
     proposal = _proposal(situation, recommendation, choice)
-    if proposal is None:
-        return recommendation
-    if proposal.choice == "make_up":
-        return _make_up(situation, proposal)
-    return replace(recommendation, proposal=proposal)
+    if proposal and proposal.choice == "make_up":
+        recommendation = _make_up(situation, proposal)
+    elif proposal:
+        recommendation = replace(recommendation, proposal=proposal)
+    if reaction == "less_time" and recommendation.session.kind != "rest":
+        return _less_time(recommendation, situation.is_today)
+    return recommendation
+
+
+# --- Rückmeldung zum Tag ---
+
+
+def _unwell() -> Recommendation:
+    return Recommendation(
+        rule="unwell",
+        rule_text="dein Befinden geht vor",
+        session=REST,
+        alternatives=[],
+        facts=[
+            "Du fühlst dich nicht gut.",
+            "Das Training läuft dir nicht weg. Danach geht es wie gewohnt weiter.",
+        ],
+        used_runs=[],
+    )
+
+
+def _less_time(planned: Recommendation, is_today: bool) -> Recommendation:
+    """Ein kurzer lockerer Lauf statt der geplanten Einheit."""
+    planned_low, planned_high = planned.session.minutes or LESS_TIME
+    # Geplant ist immer mindestens 25 Minuten, die Spanne bleibt also erhalten.
+    minutes = (LESS_TIME[0], min(LESS_TIME[1], planned_high))
+    return Recommendation(
+        rule="less_time",
+        rule_text="weniger Zeit",
+        session=Session("short", minutes),
+        alternatives=[REST],
+        facts=[
+            f"Du hast {'heute' if is_today else 'morgen'} weniger Zeit.",
+            f"Geplant war: {_KIND_NAMES[planned.session.kind]}, {planned_low}–{planned_high} min",
+        ],
+        used_runs=planned.used_runs,
+        is_general=planned.is_general,
+    )
 
 
 # --- Regeln ---

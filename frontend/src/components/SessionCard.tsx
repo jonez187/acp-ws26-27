@@ -1,8 +1,9 @@
 import type { Activity } from '../api/activities'
-import type { Recommendation, RunSummary } from '../api/today'
+import type { Reaction, Recommendation, RunSummary } from '../api/today'
 import { formatDurationShort, formatWeekday } from '../format'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
+import DayReaction from './DayReaction'
 
 type Props = {
   recommendation: Recommendation
@@ -10,10 +11,14 @@ type Props = {
   activities: Activity[]
   /** Tag der Empfehlung, z. B. "Heute". */
   dayLabel: string
+  reaction: Reaction | null
+  canShorten: boolean
+  onReact: (reaction: Reaction | null) => Promise<void>
 }
 
 /** Die empfohlene Einheit mit Ablauf und Begründung. Die Farbe zeigt die Art. */
-function SessionCard({ recommendation, usedRuns, activities, dayLabel }: Props) {
+function SessionCard(props: Props) {
+  const { recommendation, usedRuns, activities, dayLabel, reaction, canShorten, onReact } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
 
@@ -52,6 +57,13 @@ function SessionCard({ recommendation, usedRuns, activities, dayLabel }: Props) 
         )}
         <p className="session-summary">{text.summary}</p>
       </div>
+
+      <DayReaction
+        reaction={reaction}
+        day={dayLabel.toLowerCase()}
+        canShorten={canShorten}
+        onReact={onReact}
+      />
 
       <details>
         <summary>Warum gerade das?</summary>

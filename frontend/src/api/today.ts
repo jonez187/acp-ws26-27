@@ -28,6 +28,8 @@ export type Recommendation = {
 }
 
 export type ProposalChoice = 'make_up' | 'skip'
+/** Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so. */
+export type Reaction = 'fits' | 'less_time' | 'unwell'
 
 /** Vorschlag, eine ausgefallene Einheit nachzuholen. */
 export type Proposal = {
@@ -58,6 +60,9 @@ export type TodayContent = {
   headline: string
   recommendation: Recommendation
   proposal: Proposal | null
+  reaction: Reaction | null
+  /** Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht. */
+  can_shorten: boolean
   used_runs: RunSummary[]
   /** Montag bis Sonntag der laufenden Woche. */
   week: WeekDay[]
@@ -80,5 +85,14 @@ export function decideProposal(day: string, choice: ProposalChoice | null): Prom
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ day, choice }),
+  })
+}
+
+/** Speichert die Rückmeldung zum Tag oder nimmt sie zurück (null). */
+export function saveReaction(day: string, reaction: Reaction | null): Promise<Today> {
+  return requestJson<Today>('/api/today/reaction', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, reaction }),
   })
 }

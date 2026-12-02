@@ -464,6 +464,88 @@ fieldset.plain,
   text-wrap: balance;
 }
 
+/* Rückmeldung zur Empfehlung */
+
+.day-reaction {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reaction-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.reaction-row p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.reaction-row[role='group'] {
+  gap: 10px;
+}
+
+.reaction-button {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 2px solid var(--deep);
+  border-radius: 24px;
+  font-weight: 600;
+  color: var(--deep);
+  background: transparent;
+  cursor: pointer;
+}
+
+.reaction-button.primary {
+  padding: 0 24px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--deep);
+}
+
+.reaction-button:hover {
+  background: rgb(255 255 255 / 30%);
+}
+
+.reaction-button.primary:hover {
+  background: #000;
+}
+
+/* Gewählt: dunkel gefüllt, dazu ein Häkchen, damit es nicht nur an der Farbe hängt. */
+.reaction-button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--deep);
+}
+
+.reaction-button[aria-pressed='true']::before {
+  content: '✓ ';
+}
+
+.reaction-button[aria-disabled='true'],
+.link-button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.link-button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  font-weight: 600;
+  color: var(--deep);
+  text-decoration: underline;
+  background: none;
+  cursor: pointer;
+}
+
+.reaction-error {
+  margin: 0;
+  font-weight: 600;
+}
+
 /* Vorschlag, eine ausgefallene Einheit nachzuholen */
 
 .proposal {
