@@ -11,6 +11,16 @@ def day_text(day: date) -> str:
     return f"{_WEEKDAYS[day.weekday()]}, {day:%d.%m.}"
 
 
+def weekday_text(weekday: int) -> str:
+    """0 → "Montag" """
+    return _WEEKDAYS[weekday]
+
+
+def dates_text(days: list[date]) -> str:
+    """11.11., 18.11., 25.11."""
+    return ", ".join(f"{day:%d.%m.}" for day in days)
+
+
 def minutes_text(minutes: float) -> str:
     """38 → "38 min", 87 → "1:27 h" """
     total = round(minutes)

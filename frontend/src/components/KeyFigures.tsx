@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react'
 import type { Comparison, Week } from '../api/dashboard'
 import { formatDistance, formatHours, formatNumber, formatPace } from '../format'
-import { hrefFor } from '../routing'
 
 type Props = {
   week: Week
-  plannedDays: number | null
   comparison: Comparison | null
 }
 
@@ -20,7 +18,7 @@ function KeyFigure({ label, value, note }: { label: string; value: string; note:
 }
 
 /** Laufende Woche im Vergleich zu den letzten abgeschlossenen Wochen. */
-function KeyFigures({ week, plannedDays, comparison }: Props) {
+function KeyFigures({ week, comparison }: Props) {
   const noComparison = 'noch kein Vergleich'
   const period =
     comparison?.week_count === 1 ? 'letzte Woche' : `letzte ${comparison?.week_count} Wochen`
@@ -39,17 +37,11 @@ function KeyFigures({ week, plannedDays, comparison }: Props) {
       />
       <KeyFigure
         label="Lauftage"
-        value={plannedDays !== null ? `${week.run_days} von ${plannedDays}` : `${week.run_days}`}
+        value={`${week.run_days}`}
         note={
           <>
             {week.run_count} {week.run_count === 1 ? 'Lauf' : 'Läufe'}
             {comparison && ` · Ø ${formatNumber(comparison.run_count)} pro Woche`}
-            {plannedDays === null && (
-              <>
-                {' · '}
-                <a href={hrefFor('profil')}>Ziel im Profil festlegen</a>
-              </>
-            )}
           </>
         }
       />

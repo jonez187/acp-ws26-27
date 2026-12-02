@@ -1,6 +1,6 @@
 import type { RunKind, SessionKind, WeekDay } from '../api/today'
 import { formatDistance, formatLongDay, formatShortWeekday } from '../format'
-import { RUN_KINDS, SESSIONS } from '../sessions'
+import { RUN_KINDS, SESSION_LABELS } from '../sessions'
 
 type Props = {
   week: WeekDay[]
@@ -46,7 +46,7 @@ function WeekStrip({ week, today, day, session }: Props) {
             ) : planned ? (
               <span className="week-value">
                 <span className="visually-hidden">empfohlen: </span>
-                {SESSIONS[session].label}
+                {SESSION_LABELS[session]}
               </span>
             ) : (
               <span className="visually-hidden">kein Lauf</span>

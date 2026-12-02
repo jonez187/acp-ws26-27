@@ -6,13 +6,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.activity_import.types import MAX_NAME_LENGTH
-from app.coach.rules import RuleId, SessionKind
+from app.coach.rules import ProposalChoice, RuleId, SessionKind
 from app.coach.training import RunKind
 
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
-ExperienceLevel = Literal["beginner", "intermediate", "advanced"]
-# strict: nur echte Ganzzahlen, kein stillschweigendes Umwandeln von z. B. "4".
-RunningDays = Annotated[int, Field(strict=True, ge=2, le=6)]
+# strict: nur echte Ganzzahlen, kein stillschweigendes Umwandeln von z. B. "190".
 MaxHeartRate = Annotated[int, Field(strict=True, ge=120, le=230)]
 
 
@@ -20,8 +18,6 @@ class ProfileData(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     goal: Goal
-    experience_level: ExperienceLevel
-    running_days: RunningDays
     max_hr: MaxHeartRate | None = None
 
 
@@ -91,11 +87,17 @@ class ComparisonData(BaseModel):
 
 class DashboardData(BaseModel):
     run_count: int
-    # Geplante Lauftage aus dem Profil, None ohne Profil.
-    planned_days: int | None
     # Älteste zuerst, die letzte ist die laufende Woche.
     weeks: list[WeekData]
     comparison: ComparisonData | None
+
+
+class IntervalsData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    count: int
+    work_s: int
+    rest_s: int
 
 
 class SessionData(BaseModel):
@@ -106,6 +108,8 @@ class SessionData(BaseModel):
     kind: SessionKind
     # Spanne, null beim Ruhetag.
     minutes: tuple[int, int] | None
+    # Nur bei harten Einheiten.
+    intervals: IntervalsData | None
 
 
 class RecommendationData(BaseModel):
@@ -118,6 +122,23 @@ class RecommendationData(BaseModel):
     # Höchstens so belastend wie die Empfehlung, die belastendste zuerst.
     alternatives: list[SessionData]
     facts: list[str]
+
+
+class ProposalData(BaseModel):
+    """Vorschlag, eine ausgefallene Einheit nachzuholen."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    missed_day: date
+    session: SessionData
+    # null: noch nicht entschieden.
+    choice: ProposalChoice | None
+
+
+class ProposalDecision(BaseModel):
+    day: date
+    # null: Entscheidung zurücknehmen.
+    choice: ProposalChoice | None
 
 
 class RunSummaryData(BaseModel):
@@ -145,6 +166,7 @@ class TodayContent(BaseModel):
     day: date
     headline: str
     recommendation: RecommendationData
+    proposal: ProposalData | None
     used_runs: list[RunSummaryData]
     week: list[WeekDayData]
     last_run: RunSummaryData

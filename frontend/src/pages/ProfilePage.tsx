@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  fetchProfile,
-  saveProfile,
-  type ExperienceLevel,
-  type Goal,
-  type Profile,
-  type RunningDays,
-} from '../api/profile'
+import { flushSync } from 'react-dom'
+import { fetchProfile, saveProfile, type Goal } from '../api/profile'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
 import { currentRoute, navigateTo } from '../routing'
 
@@ -16,39 +10,6 @@ const GOALS: Choice<Goal>[] = [
   { value: 'marathon', label: 'Marathon' },
   { value: 'fitness', label: 'Allgemein fitter werden' },
 ]
-
-const LEVELS: Choice<ExperienceLevel>[] = [
-  {
-    value: 'beginner',
-    label: 'Einsteiger*in',
-    description: 'Laufe seit weniger als einem Jahr regelmäßig',
-  },
-  {
-    value: 'intermediate',
-    label: 'Fortgeschritten',
-    description: 'Laufe regelmäßig, erste Wettkämpfe absolviert',
-  },
-  {
-    value: 'advanced',
-    label: 'Erfahren',
-    description: 'Mehrere Jahre strukturiertes Training',
-  },
-]
-
-const RUNNING_DAYS: Choice<RunningDays>[] = ([2, 3, 4, 5, 6] as const).map((days) => ({
-  value: days,
-  label: String(days),
-}))
-
-// Reihenfolge wie im Formular, damit der Fokus auf das oberste fehlende Feld springt.
-const FIELDS = ['goal', 'experience_level', 'running_days'] as const
-type Field = (typeof FIELDS)[number]
-
-const MISSING_MESSAGES: Record<Field, string> = {
-  goal: 'Bitte wähle ein Trainingsziel.',
-  experience_level: 'Bitte wähle dein Erfahrungsniveau.',
-  running_days: 'Bitte wähle, an wie vielen Tagen du laufen kannst.',
-}
 
 const MIN_MAX_HR = 120
 const MAX_MAX_HR = 230
@@ -63,20 +24,23 @@ function parseMaxHr(text: string): number | null | undefined {
 function ProfilePage() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [draft, setDraft] = useState<Partial<Profile>>({})
+  const [goal, setGoal] = useState<Goal>()
   const [maxHrText, setMaxHrText] = useState('')
+  const [showMore, setShowMore] = useState(false)
   const [hasSavedProfile, setHasSavedProfile] = useState(false)
-  const [showMissing, setShowMissing] = useState(false)
+  const [showErrors, setShowErrors] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const firstInputs = useRef<Partial<Record<Field, HTMLInputElement | null>>>({})
+  const goalInput = useRef<HTMLInputElement>(null)
   const maxHrInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     fetchProfile(controller.signal)
       .then((profile) => {
-        setDraft(profile ?? {})
+        setGoal(profile?.goal)
         setMaxHrText(profile?.max_hr?.toString() ?? '')
+        // Eine vorhandene Angabe soll nicht versteckt sein.
+        setShowMore(profile?.max_hr != null)
         setHasSavedProfile(profile !== null)
         setLoadState('ready')
       })
@@ -86,35 +50,24 @@ function ProfilePage() {
     return () => controller.abort()
   }, [loadAttempt])
 
-  function update(change: Partial<Profile>) {
-    setDraft((current) => ({ ...current, ...change }))
-    setSaveState('idle')
-  }
-
   const maxHr = parseMaxHr(maxHrText)
-  const maxHrInvalid = showMissing && maxHr === undefined
-
-  function missingMessage(field: Field): string | undefined {
-    return showMissing && draft[field] === undefined ? MISSING_MESSAGES[field] : undefined
-  }
+  const maxHrInvalid = showErrors && maxHr === undefined
 
   async function handleSave() {
-    const { goal, experience_level, running_days } = draft
-    if (goal === undefined || experience_level === undefined || running_days === undefined) {
-      setShowMissing(true)
-      const firstMissing = FIELDS.find((field) => draft[field] === undefined)
-      if (firstMissing) firstInputs.current[firstMissing]?.focus()
-      return
-    }
-    if (maxHr === undefined) {
-      setShowMissing(true)
-      maxHrInput.current?.focus()
+    if (goal === undefined || maxHr === undefined) {
+      // Sofort anzeigen, erst nach dem Aufklappen lässt sich das Feld fokussieren.
+      flushSync(() => {
+        setShowErrors(true)
+        if (maxHr === undefined) setShowMore(true)
+      })
+      if (goal === undefined) goalInput.current?.focus()
+      else maxHrInput.current?.focus()
       return
     }
 
     setSaveState('saving')
     try {
-      await saveProfile({ goal, experience_level, running_days, max_hr: maxHr })
+      await saveProfile({ goal, max_hr: maxHr })
     } catch {
       setSaveState('error')
       return
@@ -135,8 +88,8 @@ function ProfilePage() {
     <>
       <h1>Dein Profil</h1>
       <p className="subtitle">
-        Diese Angaben sorgen dafür, dass die Empfehlungen zu dir passen. Du kannst sie jederzeit
-        ändern.
+        Dein Ziel genügt. Wann, wie oft und wie hart du trainierst, erkennt der Coach an deinen
+        Läufen.
       </p>
 
       <div className="with-sidebar">
@@ -169,68 +122,53 @@ function ProfilePage() {
                   legend="Trainingsziel"
                   variant="pills"
                   choices={GOALS}
-                  value={draft.goal}
-                  onChange={(goal) => update({ goal })}
-                  error={missingMessage('goal')}
-                  firstInputRef={(input) => {
-                    firstInputs.current.goal = input
+                  value={goal}
+                  onChange={(value) => {
+                    setGoal(value)
+                    setSaveState('idle')
                   }}
+                  error={
+                    showErrors && goal === undefined ? 'Bitte wähle ein Trainingsziel.' : undefined
+                  }
+                  firstInputRef={goalInput}
                 />
-                <ChoiceGroup
-                  name="experience_level"
-                  legend="Erfahrungsniveau"
-                  variant="cards"
-                  choices={LEVELS}
-                  value={draft.experience_level}
-                  onChange={(experience_level) => update({ experience_level })}
-                  error={missingMessage('experience_level')}
-                  firstInputRef={(input) => {
-                    firstInputs.current.experience_level = input
-                  }}
-                />
-                <ChoiceGroup
-                  name="running_days"
-                  legend="Lauftage pro Woche"
-                  hint="An wie vielen Tagen kannst du realistisch laufen?"
-                  variant="squares"
-                  choices={RUNNING_DAYS}
-                  value={draft.running_days}
-                  onChange={(running_days) => update({ running_days })}
-                  error={missingMessage('running_days')}
-                  firstInputRef={(input) => {
-                    firstInputs.current.running_days = input
-                  }}
-                />
-                <div className="text-field">
-                  <label htmlFor="max_hr">Maximale Herzfrequenz (freiwillig)</label>
-                  <p className="hint" id="max_hr-hint">
-                    Wenn du sie nicht kennst, lass das Feld leer.
-                  </p>
-                  <div className="text-field-input">
-                    <input
-                      ref={maxHrInput}
-                      id="max_hr"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      maxLength={3}
-                      value={maxHrText}
-                      aria-describedby={`max_hr-hint${maxHrInvalid ? ' max_hr-error' : ''}`}
-                      aria-invalid={maxHrInvalid}
-                      onChange={(event) => {
-                        setMaxHrText(event.target.value)
-                        setSaveState('idle')
-                      }}
-                    />
-                    <span>Schläge pro Minute</span>
-                  </div>
-                  {maxHrInvalid && (
-                    <p className="error" id="max_hr-error">
-                      Bitte gib eine Zahl von {MIN_MAX_HR} bis {MAX_MAX_HR} ein oder lass das Feld
-                      leer.
+                <details
+                  className="more-settings"
+                  open={showMore}
+                  onToggle={(event) => setShowMore(event.currentTarget.open)}
+                >
+                  <summary>Genauer einstellen (freiwillig)</summary>
+                  <div className="text-field">
+                    <label htmlFor="max_hr">Maximale Herzfrequenz</label>
+                    <p className="hint" id="max_hr-hint">
+                      Wenn du sie nicht kennst, lass das Feld leer.
                     </p>
-                  )}
-                </div>
+                    <div className="text-field-input">
+                      <input
+                        ref={maxHrInput}
+                        id="max_hr"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={3}
+                        value={maxHrText}
+                        aria-describedby={`max_hr-hint${maxHrInvalid ? ' max_hr-error' : ''}`}
+                        aria-invalid={maxHrInvalid}
+                        onChange={(event) => {
+                          setMaxHrText(event.target.value)
+                          setSaveState('idle')
+                        }}
+                      />
+                      <span>Schläge pro Minute</span>
+                    </div>
+                    {maxHrInvalid && (
+                      <p className="error" id="max_hr-error">
+                        Bitte gib eine Zahl von {MIN_MAX_HR} bis {MAX_MAX_HR} ein oder lass das
+                        Feld leer.
+                      </p>
+                    )}
+                  </div>
+                </details>
               </fieldset>
 
               <div className="form-actions">
@@ -250,11 +188,10 @@ function ProfilePage() {
         <aside className="card muted" aria-labelledby="why-heading">
           <h2 id="why-heading">Wofür wir das brauchen</h2>
           <h3>Ziel</h3>
-          <p>Bestimmt z. B., ob ein wöchentlicher langer Lauf vorgeschlagen wird.</p>
-          <h3>Niveau</h3>
-          <p>Einsteiger*innen bekommen keine intensiven Einheiten vorgeschlagen.</p>
-          <h3>Lauftage</h3>
-          <p>Sind sie innerhalb einer Woche erreicht, empfiehlt der Coach einen Ruhetag.</p>
+          <p>
+            Für einen Halbmarathon oder Marathon ergänzt der Coach einen langen Lauf pro Woche, wenn
+            du noch keinen machst.
+          </p>
           <h3>Maximale Herzfrequenz</h3>
           <p>
             Damit erkennt der Coach harte Läufe genauer. Ohne Angabe nimmt er den höchsten Wert aus

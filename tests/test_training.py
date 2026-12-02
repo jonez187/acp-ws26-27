@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from app.activity_import.details import ActivityDetails, SamplePoint
+from app.activity_import.details import ActivityDetails, Lap, SamplePoint
 from app.activity_import.effort import effort_from_details
-from app.coach.training import History, Run, classify_runs, measured_max_hr
+from app.coach.training import History, Intervals, Run, classify_runs, measured_max_hr
 
 START = datetime(2026, 11, 2, 8, 0, tzinfo=timezone.utc)
 DAY = date(2026, 12, 1)
@@ -149,12 +149,12 @@ def is_hard(run: FakeRun, max_hr: int | None = 200) -> bool | None:
     ("high_seconds", "expected"), [(0, False), (149, False), (150, True), (600, True)]
 )
 def test_hard_from_15_percent_above_the_limit(high_seconds: float, expected: bool) -> None:
-    assert is_hard(FakeRun(effort=effort({181: high_seconds, 140: 1000 - high_seconds}))) is expected
+    assert is_hard(FakeRun(effort=effort({171: high_seconds, 140: 1000 - high_seconds}))) is expected
 
 
-def test_exactly_90_percent_of_max_is_not_above_the_limit() -> None:
-    assert is_hard(FakeRun(effort=effort({180: 1000}))) is False
-    assert is_hard(FakeRun(effort=effort({181: 1000}))) is True
+def test_exactly_85_percent_of_max_is_not_above_the_limit() -> None:
+    assert is_hard(FakeRun(effort=effort({170: 1000}))) is False
+    assert is_hard(FakeRun(effort=effort({171: 1000}))) is True
 
 
 @pytest.mark.parametrize(("measured", "expected"), [(1000, True), (1001, None)])
@@ -163,28 +163,69 @@ def test_heart_rate_is_needed_for_half_of_the_run(measured: float, expected: boo
 
 
 def test_without_max_hr_the_highest_measured_value_counts() -> None:
-    hard = FakeRun(START, effort=effort({190: 20, 175: 980}), id=1)
-    easy = FakeRun(START + timedelta(days=1), effort=effort({165: 1000}), id=2)
+    hard = FakeRun(START, effort=effort({190: 20, 165: 980}), id=1)
+    easy = [
+        FakeRun(START + timedelta(days=day), effort=effort({140: 1000}), id=1 + day)
+        for day in (1, 2)
+    ]
 
-    runs = classify_runs([easy, hard], None, timezone.utc)
+    runs = classify_runs([*easy, hard], None, timezone.utc)
 
-    # 90 % von 190 sind 171.
-    assert [(run.id, run.is_hard) for run in runs] == [(1, True), (2, False)]
+    # 85 % von 190 sind 161,5.
+    assert [(run.id, run.is_hard) for run in runs] == [(1, True), (2, False), (3, False)]
+
+
+def test_runner_who_never_runs_hard_is_not_classified_by_own_maximum() -> None:
+    """Immer locker: Der höchste Wert 158 sagt nichts über das wahre Maximum."""
+    runs = [
+        FakeRun(START + timedelta(days=day), effort=effort({158: 20, 143: 980})) for day in range(3)
+    ]
+
+    assert [run.is_hard for run in classify_runs(runs, None, timezone.utc)] == [None] * 3
+
+
+@pytest.mark.parametrize(("highest", "expected"), [(167, None), (168, 168)])
+def test_measured_max_hr_must_be_20_percent_above_usual(
+    highest: int, expected: int | None
+) -> None:
+    runs = [FakeRun(effort=effort({140: 1000})) for _ in range(2)]
+    runs.append(FakeRun(effort=effort({highest: 10, 135: 1000})))
+
+    assert measured_max_hr(runs) == expected
 
 
 def test_max_hr_from_profile_has_priority() -> None:
-    run = FakeRun(effort=effort({175: 1000}))
+    hard = FakeRun(START, effort=effort({190: 20, 165: 980}))
+    easy = [FakeRun(START - timedelta(days=day), effort=effort({140: 1000})) for day in (1, 2)]
 
-    assert is_hard(run, max_hr=None) is True
-    assert is_hard(run, max_hr=200) is False
+    assert classify_runs([*easy, hard], None, timezone.utc)[-1].is_hard is True
+    assert classify_runs([*easy, hard], 200, timezone.utc)[-1].is_hard is False
+
+
+def test_intervals_are_hard_whatever_the_heart_rate_says() -> None:
+    run = FakeRun(effort={**effort({120: 1000}), "intervals": {"count": 4, "work_s": 240, "rest_s": 180}})
+
+    classified = classify_runs([run], 200, timezone.utc)[0]
+
+    assert classified.is_hard is True
+    assert classified.intervals == Intervals(4, 240, 180)
+
+
+def test_effort_contains_the_intervals_of_the_laps() -> None:
+    laps = [Lap(0, 600, 1700), Lap(600, 240, 1000), Lap(840, 180, 450), Lap(1020, 240, 1000)]
+
+    found = effort_from_details(ActivityDetails(points=steady(10), laps=laps).to_json())
+
+    assert found["intervals"] == {"count": 2, "work_s": 240, "rest_s": 180}
+    assert effort_from_details(details(steady(10)))["intervals"] is None
 
 
 @pytest.mark.parametrize(
     ("hr_seconds", "expected"),
     [
-        ({220: 9, 185: 1, 150: 900}, 185),  # kurzer Ausreißer des Sensors
-        ({220: 10, 150: 900}, 220),
-        ({190: 5, 189: 5, 150: 900}, 189),
+        ({220: 9, 185: 1, 140: 900}, 185),  # kurzer Ausreißer des Sensors
+        ({220: 10, 140: 900}, 220),
+        ({190: 5, 189: 5, 140: 900}, 189),
         ({150: 5}, None),
         ({}, None),
     ],
@@ -195,8 +236,8 @@ def test_measured_max_hr_must_be_held(hr_seconds: dict[int, float], expected: in
 
 def test_measured_max_hr_over_all_runs_not_summed_up() -> None:
     runs = [
-        FakeRun(effort=effort({200: 5, 180: 20})),
-        FakeRun(effort=effort({200: 5, 170: 20})),
+        FakeRun(effort=effort({200: 5, 180: 20, 130: 900})),
+        FakeRun(effort=effort({200: 5, 170: 20, 130: 900})),
         FakeRun(effort=None),
     ]
 
@@ -301,48 +342,102 @@ def test_between_counts_from_the_day_before() -> None:
     assert builder.history.minutes(2, 6) == 150
 
 
-def test_only_28_days_count_for_the_reference() -> None:
-    history = Builder().add(29, 120).add(28, 60).add(5, 40).add(2, 50).history
+def test_weeks_are_counted_from_the_day_before() -> None:
+    history = Builder().add(29, 10).add(28, 20).add(22, 30).add(8, 40).add(7, 50).add(1, 60).history
 
-    assert history.median_minutes == 50
-    assert history.longest.minutes == 60
+    assert [[run.minutes for run in week] for week in history.weeks] == [
+        [50, 60],
+        [40],
+        [],
+        [20, 30],
+    ]
+
+
+def build(*specs: tuple[int, float] | tuple[int, float, bool | None]) -> History:
+    builder = Builder()
+    for spec in specs:
+        builder.add(*spec)
+    return builder.history
+
+
+@pytest.mark.parametrize(
+    ("specs", "typical"),
+    [
+        # Der lange Lauf jeder Woche zählt nicht mit, die harten auch nicht.
+        ([(1, 55), (2, 75), (4, 40, True), (8, 57), (9, 77), (11, 40, True)], 56),
+        # Nur wenn er heraussticht, ab dem 1,2-Fachen der übrigen.
+        ([(1, 50), (2, 50), (3, 59.9)], 50),
+        ([(1, 40), (2, 59)], 40),
+        ([(1, 50), (2, 60)], 50),
+        ([(1, 50), (2, 59)], 54.5),
+        # Einzelne Läufe einer Woche zählen immer mit.
+        ([(1, 45), (8, 45), (15, 90)], 45),
+        ([(1, 90), (8, 90)], 90),
+        # Nur harte Läufe: dann zählen sie doch.
+        ([(1, 40, True), (8, 50, True)], 45),
+        # Läufe, die länger als 28 Tage her sind, nicht.
+        ([(29, 200), (28, 40)], 40),
+    ],
+)
+def test_typical_duration(specs: list[tuple[int, float]], typical: float) -> None:
+    assert build(*specs).typical_minutes == typical
 
 
 @pytest.mark.parametrize(
     ("minutes", "usual"), [(10, 20), (20, 20), (45, 45), (75, 75), (110, 75)]
 )
 def test_usual_duration_is_limited(minutes: float, usual: float) -> None:
-    assert Builder().add(3, minutes).history.usual_minutes == usual
+    assert build((3, minutes)).usual_minutes == usual
 
 
 @pytest.mark.parametrize(
-    ("minutes", "reference"),
+    ("specs", "days"),
     [
-        ([50, 50, 100], 100),  # der längste Lauf
-        ([50, 50, 55], 60),  # mindestens 1,2 x Median
-        ([10, 10, 10], 24),  # kurze Läufe: mit der Untergrenze von 20 Minuten
-        ([100, 100, 240], 150),  # höchstens 150 Minuten
+        ([(1, 30)], 2),  # mindestens zwei
+        ([(1, 30), (2, 30), (3, 30)], 3),
+        ([(1, 30), (22, 30), (24, 30), (26, 30), (28, 30)], 4),  # die stärkste Woche
+        ([(1, 30), (1, 30), (2, 30), (2, 30)], 2),  # zwei Läufe an einem Tag
+        ([(days, 30) for days in range(8, 15)], 6),  # höchstens sechs
+        ([(29, 30), (30, 30), (31, 30), (1, 30)], 2),
+        ([(7, 30), (6, 30), (5, 30)], 2),  # der gleiche Wochentag zählt nicht
     ],
 )
-def test_reference_for_long_runs(minutes: list[float], reference: float) -> None:
-    builder = Builder()
-    for index, value in enumerate(minutes):
-        builder.add(index + 1, value)
-
-    assert builder.history.long_reference == pytest.approx(reference)
+def test_usual_days(specs: list[tuple[int, float]], days: int) -> None:
+    assert build(*specs).usual_days == days
 
 
-@pytest.mark.parametrize(("minutes", "expected"), [(89.9, False), (90, True), (100, True)])
-def test_long_from_90_percent_of_the_reference(minutes: float, expected: bool) -> None:
-    history = Builder().add(20, 100).add(15, 40).add(10, 40).add(2, minutes).history
+@pytest.mark.parametrize(
+    ("minutes", "threshold"), [(50, 60), (10, 24), (100, 120), (116, 139.2), (130, 140)]
+)
+def test_long_from_120_percent_of_typical(minutes: float, threshold: float) -> None:
+    history = build((1, minutes), (8, minutes))
 
-    assert history.is_long(history.runs[-1]) is expected
+    assert history.long_threshold == pytest.approx(threshold)
+
+
+def long_run(minutes: float, is_hard: bool | None = False) -> Run:
+    return Run(9, DAY, 1, minutes, is_hard)
+
+
+def test_long_runs() -> None:
+    history = build((1, 50), (8, 50))
+
+    assert history.is_long(long_run(60)) and not history.is_long(long_run(59.9))
+    assert history.is_long(long_run(60, None))
+    # Harte Läufe dauern mit Einlaufen länger, sie sind erst ab 75 Minuten auch lang.
+    assert history.is_long(long_run(75, True)) and not history.is_long(long_run(74.9, True))
 
 
 def test_without_recent_runs_hardly_anything_is_long() -> None:
-    history = Builder().add(40, 60).history
+    history = build((40, 60))
 
     assert history.is_long(history.runs[0]) is False
+
+
+def test_last_three_long_runs() -> None:
+    history = build((1, 40), (2, 80), (8, 40), (9, 81), (15, 40), (16, 82), (22, 40), (23, 83))
+
+    assert [run.minutes for run in history.last_long_runs] == [82, 81, 80]
 
 
 @pytest.mark.parametrize(
@@ -357,9 +452,27 @@ def test_without_recent_runs_hardly_anything_is_long() -> None:
     ],
 )
 def test_kind(minutes: float, hard: bool | None, kind: str) -> None:
-    history = Builder().add(20, 100).add(15, 40).add(10, 40).add(2, minutes, hard).history
+    assert build((1, 40), (8, 40)).kind(long_run(minutes, hard)) == kind
 
-    assert history.kind(history.runs[-1]) == kind
+
+@pytest.mark.parametrize(
+    ("minutes", "hard", "expected"),
+    [(40, False, False), (40, None, False), (40, True, True), (48, False, True)],
+)
+def test_demanding(minutes: float, hard: bool | None, expected: bool) -> None:
+    assert build((1, 40), (8, 40)).is_demanding(long_run(minutes, hard)) is expected
+
+
+def test_last_run_with_intervals() -> None:
+    runs = [
+        Run(1, DAY - timedelta(days=29), 1, 40, True, Intervals(3, 480, 180)),
+        Run(2, DAY - timedelta(days=10), 1, 40, True, Intervals(4, 240, 180)),
+        Run(3, DAY - timedelta(days=3), 1, 40, True),
+    ]
+
+    last = History(DAY, runs).last_with_intervals
+    assert last and last.id == 2
+    assert History(DAY, [runs[0], runs[2]]).last_with_intervals is None
 
 
 def test_last_hard_run() -> None:

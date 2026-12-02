@@ -9,6 +9,11 @@ jedem Aufruf gelesen werden müssen.
 from collections import defaultdict
 from typing import Any
 
+from app.activity_import.intervals import find_intervals
+
+# Erhöhen, wenn sich die Werte ändern. Dann werden sie für alle Läufe neu berechnet.
+EFFORT_VERSION = 2
+
 # Dauer des schnellsten Abschnitts. Durch Lücken in der Aufzeichnung kann er etwas
 # länger werden, aber nicht beliebig.
 WINDOW_S = 120
@@ -20,7 +25,7 @@ MAX_GAP_S = 10
 
 
 def effort_from_details(data: dict[str, Any]) -> dict[str, Any]:
-    """Sekunden pro Herzfrequenz, gemessene Zeit und Pace der schnellsten 2 Minuten."""
+    """Sekunden pro Herzfrequenz, Pace der schnellsten 2 Minuten und Intervalle."""
     times, heart_rates, pauses = data["time_s"], data["hr"], data["pauses"]
     hr_seconds: dict[int, float] = defaultdict(float)
     measured = 0.0
@@ -32,10 +37,12 @@ def effort_from_details(data: dict[str, Any]) -> dict[str, Any]:
         if heart_rates[index]:
             hr_seconds[heart_rates[index]] += seconds
     return {
+        "version": EFFORT_VERSION,
         "measured_s": round(measured, 1),
         # JSON kennt nur Texte als Schlüssel.
         "hr_seconds": {str(hr): round(hr_seconds[hr], 1) for hr in sorted(hr_seconds)},
         "best_pace_s_per_km": _best_pace(times, data["distance_m"]),
+        "intervals": find_intervals(data["laps"]),
     }
 
 

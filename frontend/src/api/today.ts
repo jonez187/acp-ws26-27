@@ -6,10 +6,14 @@ export type SessionKind = 'rest' | 'short' | 'easy' | 'long' | 'hard'
 /** unknown: Die Daten reichen nicht, um zu sagen, ob der Lauf hart war. */
 export type RunKind = 'hard' | 'long' | 'easy' | 'unknown'
 
+export type Intervals = { count: number; work_s: number; rest_s: number }
+
 export type Session = {
   kind: SessionKind
   /** Spanne, null beim Ruhetag. */
   minutes: [number, number] | null
+  /** Nur bei harten Einheiten. */
+  intervals: Intervals | null
 }
 
 export type Recommendation = {
@@ -21,6 +25,16 @@ export type Recommendation = {
   /** Höchstens so belastend wie die Empfehlung, die belastendste zuerst. */
   alternatives: Session[]
   facts: string[]
+}
+
+export type ProposalChoice = 'make_up' | 'skip'
+
+/** Vorschlag, eine ausgefallene Einheit nachzuholen. */
+export type Proposal = {
+  missed_day: string
+  session: Session
+  /** null: noch nicht entschieden. */
+  choice: ProposalChoice | null
 }
 
 export type RunSummary = {
@@ -43,6 +57,7 @@ export type TodayContent = {
   day: string
   headline: string
   recommendation: Recommendation
+  proposal: Proposal | null
   used_runs: RunSummary[]
   /** Montag bis Sonntag der laufenden Woche. */
   week: WeekDay[]
@@ -57,4 +72,13 @@ export type Today =
 
 export function fetchToday(signal: AbortSignal): Promise<Today> {
   return requestJson<Today>('/api/today', { signal })
+}
+
+/** Nimmt den Vorschlag an, verwirft ihn oder nimmt die Entscheidung zurück (null). */
+export function decideProposal(day: string, choice: ProposalChoice | null): Promise<Today> {
+  return requestJson<Today>('/api/today/choice', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, choice }),
+  })
 }
