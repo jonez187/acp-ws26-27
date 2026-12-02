@@ -100,6 +100,15 @@ class DayChoice(Base):
     choice: Mapped[str]
 
 
+class DayReaction(Base):
+    """Rückmeldung zur Empfehlung eines Tages, z. B. "weniger Zeit" (US-08)."""
+
+    __tablename__ = "day_reaction"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    reaction: Mapped[str]
+
+
 class ActivityDetailsRecord(Base):
     """Messpunkte, Runden und Pausen eines Laufs, siehe app/activity_import/details.py.
 

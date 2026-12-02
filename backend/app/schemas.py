@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.activity_import.types import MAX_NAME_LENGTH
-from app.coach.rules import ProposalChoice, RuleId, SessionKind
+from app.coach.rules import ProposalChoice, Reaction, RuleId, SessionKind
 from app.coach.training import RunKind
 
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
@@ -141,6 +141,12 @@ class ProposalDecision(BaseModel):
     choice: ProposalChoice | None
 
 
+class ReactionDecision(BaseModel):
+    day: date
+    # null: Rückmeldung zurücknehmen.
+    reaction: Reaction | None
+
+
 class RunSummaryData(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -167,6 +173,10 @@ class TodayContent(BaseModel):
     headline: str
     recommendation: RecommendationData
     proposal: ProposalData | None
+    # Rückmeldung zum Tag, null ohne.
+    reaction: Reaction | None
+    # Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht.
+    can_shorten: bool
     used_runs: list[RunSummaryData]
     week: list[WeekDayData]
     last_run: RunSummaryData

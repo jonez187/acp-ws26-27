@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import {
   decideProposal,
   fetchToday,
+  saveReaction,
   type ProposalChoice,
+  type Reaction,
   type Today,
   type TodayContent,
 } from '../api/today'
@@ -18,9 +20,10 @@ type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; toda
 type ContentProps = {
   content: TodayContent
   onDecide: (choice: ProposalChoice | null) => Promise<void>
+  onReact: (reaction: Reaction | null) => Promise<void>
 }
 
-function Content({ content, onDecide }: ContentProps) {
+function Content({ content, onDecide, onReact }: ContentProps) {
   const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
@@ -46,6 +49,9 @@ function Content({ content, onDecide }: ContentProps) {
         usedRuns={content.used_runs}
         activities={activities}
         dayLabel={dayLabel}
+        reaction={content.reaction}
+        canShorten={content.can_shorten}
+        onReact={onReact}
       />
 
       <section className="today-section" aria-labelledby="week-heading">
@@ -107,8 +113,10 @@ function TodayPage() {
       <Content
         content={content}
         onDecide={async (choice) => {
-          const today = await decideProposal(content.day, choice)
-          setState({ kind: 'ready', today })
+          setState({ kind: 'ready', today: await decideProposal(content.day, choice) })
+        }}
+        onReact={async (reaction) => {
+          setState({ kind: 'ready', today: await saveReaction(content.day, reaction) })
         }}
       />
     )
@@ -136,7 +144,7 @@ function TodayPage() {
       {state.kind === 'ready' && state.today.missing === 'profile' && (
         <section className="card empty-state">
           <h2>Zuerst dein Profil</h2>
-          <p>Mit deinem Ziel und deinen Lauftagen kann der Coach etwas Passendes empfehlen.</p>
+          <p>Mit deinem Ziel kann der Coach etwas Passendes empfehlen.</p>
           <a className="button" href={hrefFor('profil')}>
             Profil anlegen
           </a>
