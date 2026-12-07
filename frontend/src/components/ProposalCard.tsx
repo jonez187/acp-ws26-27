@@ -12,14 +12,51 @@ type Props = {
   onDecide: (choice: ProposalChoice | null) => Promise<void>
 }
 
-/** Vorschlag, eine ausgefallene Einheit nachzuholen. */
+type Texts = {
+  label: string
+  question: string
+  details: string
+  accept: string
+  decline: string
+  accepted: string
+  declined: string
+}
+
+function texts({ kind, session, missed_day: missedDay }: Proposal, day: string): Texts {
+  const title = describeSession(session).title
+  const duration = session.minutes ? `, ${formatMinutes(session.minutes)}` : ''
+  if (kind === 'offer') {
+    return {
+      label: 'Angebot: harte Einheit',
+      question: `${day === 'heute' ? 'Heute' : 'Morgen'} statt locker: ${title}?`,
+      details: `${duration.slice(2)}. Ein harter Reiz pro Woche hilft dir, schneller zu werden.`,
+      accept: 'Annehmen',
+      decline: 'Locker bleiben',
+      accepted: `Du läufst ${day} ${title} statt locker.`,
+      declined: 'Es bleibt beim lockeren Lauf. Das nächste Angebot kommt frühestens in einer Woche.',
+    }
+  }
+  const weekday = missedDay ? formatWeekdayOnly(missedDay) : ''
+  const name = session.kind === 'hard' ? 'harte' : 'lange'
+  return {
+    label: 'Ausgefallene Einheit',
+    question: `Am ${weekday} fehlt deine ${name} Einheit. Möchtest du sie ${day} nachholen?`,
+    details: `${title}${duration}.`,
+    accept: 'Nachholen',
+    decline: 'Weglassen',
+    accepted: `Du holst ${day} die ${name} Einheit vom ${weekday} nach.`,
+    declined: `Die ${name} Einheit vom ${weekday} lässt du weg.`,
+  }
+}
+
+/** Vorschlag zum Annehmen oder Ablehnen: nachholen oder hart statt locker. */
 function ProposalCard({ proposal, day, onDecide }: Props) {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'error'>('idle')
   const firstButton = useRef<HTMLButtonElement>(null)
   const decidedHere = useRef(false)
-  const { choice, session } = proposal
-  const weekday = formatWeekdayOnly(proposal.missed_day)
-  const name = session.kind === 'hard' ? 'harte' : 'lange'
+  const { choice } = proposal
+  const text = texts(proposal, day)
+  const saving = saveState === 'saving'
 
   useEffect(() => {
     // Die Knöpfe werden ausgetauscht, per Tastatur ginge sonst der Fokus verloren.
@@ -28,6 +65,8 @@ function ProposalCard({ proposal, day, onDecide }: Props) {
   }, [choice])
 
   async function decide(next: ProposalChoice | null) {
+    // Nicht über disabled gesperrt: Ein gesperrter Knopf verliert den Fokus.
+    if (saving) return
     setSaveState('saving')
     decidedHere.current = true
     try {
@@ -40,32 +79,26 @@ function ProposalCard({ proposal, day, onDecide }: Props) {
   }
 
   return (
-    <section className="card proposal" aria-label="Ausgefallene Einheit">
+    <section className={`card proposal ${proposal.kind}`} aria-label={text.label}>
       <div className="proposal-text" aria-live="polite">
         {choice === null && (
           <>
             <p>
-              <strong>
-                Am {weekday} fehlt deine {name} Einheit. Möchtest du sie {day} nachholen?
-              </strong>
+              <strong>{text.question}</strong>
             </p>
             <p>
-              {describeSession(session).title}
-              {session.minutes && `, ${formatMinutes(session.minutes)}`}. Doch gelaufen? Dann{' '}
-              <a href={hrefFor('import')}>importiere den Lauf</a>.
+              {text.details}
+              {proposal.kind === 'make_up' && (
+                <>
+                  {' '}
+                  Doch gelaufen? Dann <a href={hrefFor('import')}>importiere den Lauf</a>.
+                </>
+              )}
             </p>
           </>
         )}
-        {choice === 'make_up' && (
-          <p>
-            Du holst {day} die {name} Einheit vom {weekday} nach.
-          </p>
-        )}
-        {choice === 'skip' && (
-          <p>
-            Die {name} Einheit vom {weekday} lässt du weg.
-          </p>
-        )}
+        {choice === 'accept' && <p>{text.accepted}</p>}
+        {choice === 'decline' && <p>{text.declined}</p>}
         {saveState === 'error' && (
           <p className="error" role="alert">
             Das konnte nicht gespeichert werden. Lade die Seite neu und versuche es noch einmal.
@@ -79,18 +112,18 @@ function ProposalCard({ proposal, day, onDecide }: Props) {
               ref={firstButton}
               type="button"
               className="button small"
-              disabled={saveState === 'saving'}
-              onClick={() => void decide('make_up')}
+              aria-disabled={saving}
+              onClick={() => void decide('accept')}
             >
-              Nachholen
+              {text.accept}
             </button>
             <button
               type="button"
               className="button secondary small"
-              disabled={saveState === 'saving'}
-              onClick={() => void decide('skip')}
+              aria-disabled={saving}
+              onClick={() => void decide('decline')}
             >
-              Weglassen
+              {text.decline}
             </button>
           </>
         ) : (
@@ -98,7 +131,7 @@ function ProposalCard({ proposal, day, onDecide }: Props) {
             ref={firstButton}
             type="button"
             className="button secondary small"
-            disabled={saveState === 'saving'}
+            aria-disabled={saving}
             onClick={() => void decide(null)}
           >
             Rückgängig

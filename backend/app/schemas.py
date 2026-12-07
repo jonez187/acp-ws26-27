@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.activity_import.types import MAX_NAME_LENGTH
-from app.coach.rules import ProposalChoice, Reaction, RuleId, SessionKind
+from app.coach.rules import ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
+from app.coach.workouts import Focus
 from app.coach.training import RunKind
 
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
@@ -108,8 +109,10 @@ class SessionData(BaseModel):
     kind: SessionKind
     # Spanne, null beim Ruhetag.
     minutes: tuple[int, int] | None
-    # Nur bei harten Einheiten.
+    # Nur bei harten Einheiten: Ablauf, Art und Stufe (1 bis 3).
     intervals: IntervalsData | None
+    focus: Focus | None
+    stage: int | None
 
 
 class RecommendationData(BaseModel):
@@ -125,14 +128,16 @@ class RecommendationData(BaseModel):
 
 
 class ProposalData(BaseModel):
-    """Vorschlag, eine ausgefallene Einheit nachzuholen."""
+    """Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    missed_day: date
+    kind: ProposalKind
     session: SessionData
     # null: noch nicht entschieden.
     choice: ProposalChoice | None
+    # Nur beim Nachholen.
+    missed_day: date | None
 
 
 class ProposalDecision(BaseModel):

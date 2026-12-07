@@ -4,7 +4,7 @@ Alle Schwellenwerte sind Heuristiken und nicht wissenschaftlich validiert. Sie s
 im Wiki auf der Seite "Trainingslogik".
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from functools import cached_property
@@ -99,9 +99,16 @@ def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
 
 
 def classify_runs(
-    stored: Iterable[StoredRun], max_hr: int | None, timezone: tzinfo | None = None
+    stored: Iterable[StoredRun],
+    max_hr: int | None,
+    timezone: tzinfo | None = None,
+    planned: Mapping[date, Intervals] | None = None,
 ) -> list[Run]:
-    """Ordnet alle Läufe ein, die ältesten zuerst. Ohne Zeitzone gilt die des Rechners."""
+    """Ordnet alle Läufe ein, die ältesten zuerst. Ohne Zeitzone gilt die des Rechners.
+
+    planned: Intervalle, die an einem Tag geplant waren. Ein harter Lauf an diesem Tag
+    ohne erkennbare Runden gilt als so gelaufen.
+    """
     ordered = sorted(stored, key=lambda run: run.start_time)
     days = [run.start_time.astimezone(timezone).date() for run in ordered]
     max_hr = max_hr or measured_max_hr(ordered)
@@ -119,6 +126,8 @@ def classify_runs(
                 if days[index] - day < timedelta(days=LOOKBACK_DAYS)
             ]
             is_hard = _is_hard_by_pace(run, paces)
+        if is_hard and intervals is None:
+            intervals = (planned or {}).get(days[index])
         minutes = run.moving_time_s / 60
         runs.append(Run(run.id, days[index], run.distance_m, minutes, is_hard, intervals))
     return runs
@@ -230,10 +239,6 @@ class History:
     @property
     def last_hard(self) -> Run | None:
         return next((run for run in reversed(self.recent) if run.is_hard), None)
-
-    @property
-    def last_with_intervals(self) -> Run | None:
-        return next((run for run in reversed(self.recent) if run.intervals), None)
 
     def is_long(self, run: Run) -> bool:
         factor = LONG_FACTOR_IF_HARD if run.is_hard else 1

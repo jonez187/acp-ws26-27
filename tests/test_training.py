@@ -463,16 +463,19 @@ def test_demanding(minutes: float, hard: bool | None, expected: bool) -> None:
     assert build((1, 40), (8, 40)).is_demanding(long_run(minutes, hard)) is expected
 
 
-def test_last_run_with_intervals() -> None:
-    runs = [
-        Run(1, DAY - timedelta(days=29), 1, 40, True, Intervals(3, 480, 180)),
-        Run(2, DAY - timedelta(days=10), 1, 40, True, Intervals(4, 240, 180)),
-        Run(3, DAY - timedelta(days=3), 1, 40, True),
-    ]
+def test_planned_intervals_count_for_hard_runs_without_laps() -> None:
+    planned = {date(2026, 11, 2): Intervals(3, 480, 120)}
+    hard = FakeRun(START, effort=effort({190: 1000}))
+    easy = FakeRun(START, effort=effort({120: 1000}))
+    detected = FakeRun(
+        START, effort={**effort({190: 1000}), "intervals": {"count": 4, "work_s": 240, "rest_s": 180}}
+    )
 
-    last = History(DAY, runs).last_with_intervals
-    assert last and last.id == 2
-    assert History(DAY, [runs[0], runs[2]]).last_with_intervals is None
+    assert classify_runs([hard], 200, timezone.utc, planned)[0].intervals == Intervals(3, 480, 120)
+    assert classify_runs([easy], 200, timezone.utc, planned)[0].intervals is None
+    assert classify_runs([detected], 200, timezone.utc, planned)[0].intervals == Intervals(4, 240, 180)
+    assert classify_runs([hard], 200, timezone.utc)[0].intervals is None
+
 
 
 def test_last_hard_run() -> None:
