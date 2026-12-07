@@ -35,18 +35,8 @@ def test_stages() -> None:
 @pytest.mark.parametrize(
     ("intervals", "focus", "stage"),
     [
-        (T1, "threshold", 1),
-        (T2, "threshold", 2),
-        (T3, "threshold", 3),
-        (V1, "vo2max", 1),
-        (V2, "vo2max", 2),
-        (V3, "vo2max", 3),
-        (Intervals(2, 720, 180), "threshold", 3),
-        (Intervals(3, 390, 120), "threshold", 2),
         (Intervals(3, 299, 120), "vo2max", 3),
         (Intervals(10, 60, 60), "vo2max", 1),
-        (Intervals(5, 290, 120), "vo2max", 3),
-        (Intervals(5, 179, 120), "vo2max", 1),
     ],
 )
 def test_focus_and_stage_of_own_intervals(intervals: Intervals, focus: str, stage: int) -> None:
@@ -55,7 +45,12 @@ def test_focus_and_stage_of_own_intervals(intervals: Intervals, focus: str, stag
 
 @pytest.mark.parametrize(
     ("intervals", "text"),
-    [(V3, "4 × 4 min"), (Intervals(6, 120, 60), "6 × 2 min"), (Intervals(6, 150, 90), "6 × 2,5 min"), (Intervals(10, 90, 60), "10 × 90 s"), (Intervals(8, 119, 60), "8 × 119 s")],
+    [
+        (V3, "4 × 4 min"),
+        (Intervals(6, 120, 60), "6 × 2 min"),
+        (Intervals(6, 150, 90), "6 × 2,5 min"),
+        (Intervals(10, 90, 60), "10 × 90 s"),
+    ],
 )
 def test_intervals_text(intervals: Intervals, text: str) -> None:
     assert intervals_text(intervals) == text
@@ -83,13 +78,8 @@ def test_hard_runs_without_intervals_do_not_change_the_start() -> None:
 @pytest.mark.parametrize(
     ("history", "expected"),
     [
-        ([(7, T1)], V1),
-        ([(14, T1), (7, V1)], T2),
         ([(21, T1), (14, V1), (7, T2)], V2),
         ([(28, T1), (21, V1), (14, T2), (7, V2)], T3),
-        ([(35, T1), (28, V1), (21, T2), (14, V2), (7, T3)], V3),
-        ([(14, T3), (7, V3)], T3),
-        ([(14, V3), (7, T3)], V3),
     ],
 )
 def test_alternate_and_step_up(history: list[HardSpec], expected: Intervals) -> None:

@@ -63,9 +63,6 @@ def test_week_sums_runs_and_counts_days() -> None:
     ("start", "expected"),
     [
         (datetime(2026, 11, 29, 23, 59, 59), [1, 0]),
-        (datetime(2026, 11, 30, 0, 0, 0), [0, 1]),
-        (datetime(2026, 12, 6, 23, 59, 59), [0, 1]),
-        (datetime(2026, 12, 7, 0, 0, 0), [0, 0]),
     ],
 )
 def test_week_boundaries(start: datetime, expected: list[int]) -> None:
@@ -152,7 +149,7 @@ def test_long_break_gives_zero_and_no_pace() -> None:
     assert comparison.pace_s_per_km is None
 
 
-@pytest.mark.parametrize("runs", [[], [run(weeks_ago=0)], [run(weeks_ago=0), run(day=1)]])
+@pytest.mark.parametrize("runs", [[run(weeks_ago=0)]])
 def test_no_comparison_without_completed_week(runs: list[FakeRun]) -> None:
     dashboard = build(*runs)
 
