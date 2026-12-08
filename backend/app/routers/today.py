@@ -1,5 +1,8 @@
-"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17)."""
+"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17, US-10)."""
 
+import hashlib
+import logging
+import threading
 from datetime import date, datetime
 from typing import Annotated
 
@@ -7,13 +10,25 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.coach.today import build_today
+from app.ai_client import describe_error
+from app.coach import explanation
+from app.coach.today import Today, build_today
 from app.database import Base, SessionDep
 from app.coach.training import Intervals
-from app.models import PROFILE_ID, Activity, DayChoice, DayReaction, PlannedWorkout, Profile
+from app.models import (
+    PROFILE_ID,
+    Activity,
+    AiExplanation,
+    DayChoice,
+    DayReaction,
+    PlannedWorkout,
+    Profile,
+)
+from app.routers.ai import AiClientDep, is_enabled
 from app.routers.dashboard import get_now
 from app.schemas import (
     ActivityData,
+    ExplanationData,
     ProposalDecision,
     ReactionDecision,
     TodayContent,
@@ -21,8 +36,12 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/today", tags=["today"])
+logger = logging.getLogger(__name__)
+# Zwei gleichzeitige Aufrufe für dieselbe Empfehlung sollen die KI nur einmal fragen.
+_EXPLAIN_LOCK = threading.Lock()
 
 NowDep = Annotated[datetime, Depends(get_now)]
+
 OUTDATED = "Für diesen Tag gilt inzwischen eine andere Empfehlung. Lade die Seite neu."
 # Vor US-17 hießen die Entscheidungen anders.
 _EARLIER_CHOICES = {"make_up": "accept", "skip": "decline"}
@@ -32,6 +51,56 @@ _EARLIER_CHOICES = {"make_up": "accept", "skip": "decline"}
 def read_today(session: SessionDep, now: NowDep) -> TodayData:
     """Empfehlung, laufende Woche und letzter Lauf. Oder die Angabe, was dafür fehlt."""
     return _today(session, now)
+
+
+@router.get("/explanation")
+def explain(session: SessionDep, now: NowDep, ai_client: AiClientDep) -> ExplanationData:
+    """Die KI erklärt die aktuelle Empfehlung in eigenen Worten.
+
+    Pro Empfehlung gibt es höchstens eine Anfrage, danach kommt der Text aus der Datenbank.
+    Ohne Schlüssel, wenn im Profil ausgeschaltet, bei Fehlern und bei unbrauchbaren Antworten
+    gilt die Begründung der Regeln. Nach einem Fehler wird es beim nächsten Aufruf erneut
+    versucht.
+    """
+    loaded = _load(session, now)
+    if loaded is None or loaded[1] is None:
+        raise HTTPException(409, "Für heute gibt es keine Empfehlung.")
+    goal, today, _ = loaded
+    if ai_client is None:
+        return ExplanationData(source="fallback", reason="no_key")
+    if not is_enabled(session):
+        return ExplanationData(source="fallback", reason="off")
+    # Wie man sich fühlt, geht nicht an die KI. Gedeutet werden soll es ohnehin nicht.
+    if today.recommendation.rule == "unwell":
+        return ExplanationData(source="fallback", reason="unwell")
+
+    sent = explanation.sent_lines(today, goal)
+    message = "\n".join(sent)
+    key = hashlib.sha256(
+        "\n\n".join([ai_client.model, explanation.INSTRUCTIONS, message]).encode()
+    ).hexdigest()
+    with _EXPLAIN_LOCK:
+        stored = session.get(AiExplanation, key)
+        if stored is None:
+            try:
+                text = ai_client.complete(explanation.INSTRUCTIONS, message).strip()
+            except Exception as error:
+                # Ohne diese Zeile wäre z. B. ein falscher Schlüssel nirgends zu sehen.
+                logger.warning("Keine Erklärung der KI: %s", describe_error(error))
+                return ExplanationData(source="fallback", reason="error", model=ai_client.model)
+            stored = AiExplanation(
+                key=key,
+                day=today.day,
+                model=ai_client.model,
+                text=text,
+                is_usable=explanation.is_usable(text, sent),
+                created_at=now,
+            )
+            session.add(stored)
+            session.commit()
+    if not stored.is_usable:
+        return ExplanationData(source="fallback", reason="invalid", model=stored.model)
+    return ExplanationData(source="ai", text=stored.text, model=stored.model)
 
 
 @router.put("/choice")
@@ -87,10 +156,13 @@ def _store(session: Session, model: type[Base], day: date, **values: str | None)
     session.commit()
 
 
-def _today(session: Session, now: datetime) -> TodayData:
+def _load(
+    session: Session, now: datetime
+) -> tuple[str, Today | None, dict[int, Activity]] | None:
+    """Ziel, Inhalt der Seite und alle Läufe. None ohne Profil, Inhalt None ohne Läufe."""
     profile = session.get(Profile, PROFILE_ID)
     if profile is None:
-        return TodayData(missing="profile")
+        return None
 
     activities = {activity.id: activity for activity in session.scalars(select(Activity))}
     choices = {
@@ -111,6 +183,14 @@ def _today(session: Session, now: datetime) -> TodayData:
         reactions=reactions,
         planned=planned,
     )
+    return profile.goal, today, activities
+
+
+def _today(session: Session, now: datetime) -> TodayData:
+    loaded = _load(session, now)
+    if loaded is None:
+        return TodayData(missing="profile")
+    _, today, activities = loaded
     if today is None:
         return TodayData(missing="runs")
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { fetchProfile, saveProfile, type Goal } from '../api/profile'
+import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
-import { currentRoute, navigateTo } from '../routing'
+import { currentRoute, currentSection, navigateTo } from '../routing'
 
 const GOALS: Choice<Goal>[] = [
   { value: '10k', label: '10 km' },
@@ -30,6 +31,7 @@ function ProfilePage() {
   const [hasSavedProfile, setHasSavedProfile] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [isAiLoaded, setIsAiLoaded] = useState(false)
   const goalInput = useRef<HTMLInputElement>(null)
   const maxHrInput = useRef<HTMLInputElement>(null)
 
@@ -49,6 +51,15 @@ function ProfilePage() {
       })
     return () => controller.abort()
   }, [loadAttempt])
+
+  // "Was bekommt die KI?" führt zu #/profil/ki. Erst wenn Formular und KI-Bereich geladen
+  // sind, steht fest, wo der Bereich liegt und wie weit die Seite scrollen kann.
+  useEffect(() => {
+    if (loadState === 'loading' || !isAiLoaded || currentSection() !== 'ki') return
+    const heading = document.getElementById('ai-heading')
+    heading?.scrollIntoView({ block: 'start' })
+    heading?.focus({ preventScroll: true })
+  }, [loadState, isAiLoaded])
 
   const maxHr = parseMaxHr(maxHrText)
   const maxHrInvalid = showErrors && maxHr === undefined
@@ -199,6 +210,8 @@ function ProfilePage() {
           </p>
         </aside>
       </div>
+
+      <AiSettings onLoaded={() => setIsAiLoaded(true)} />
     </>
   )
 }

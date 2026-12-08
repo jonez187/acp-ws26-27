@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import type { Activity } from '../api/activities'
 import type { Reaction, Recommendation, RunSummary } from '../api/today'
 import { formatDurationShort, formatWeekday } from '../format'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
+import AiExplanation from './AiExplanation'
 import DayReaction from './DayReaction'
 
 type Props = {
@@ -21,6 +23,8 @@ function SessionCard(props: Props) {
   const { recommendation, usedRuns, activities, dayLabel, reaction, canShorten, onReact } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
+  // Die KI wird erst gefragt, wenn jemand die Begründung sehen will.
+  const [isOpen, setIsOpen] = useState(false)
 
   return (
     <section className={`session ${session.kind}`} aria-labelledby="session-title">
@@ -65,9 +69,11 @@ function SessionCard(props: Props) {
         onReact={onReact}
       />
 
-      <details>
+      <details onToggle={(event) => setIsOpen(event.currentTarget.open)}>
         <summary>Warum gerade das?</summary>
         <div className="why">
+          {/* Neu geladen, sobald sich die Empfehlung ändert. */}
+          {isOpen && <AiExplanation key={JSON.stringify([dayLabel, recommendation])} />}
           <div>
             <p>
               Angewandte Regel: <strong>{ruleText}</strong>

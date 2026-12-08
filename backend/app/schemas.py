@@ -189,6 +189,34 @@ class TodayContent(BaseModel):
     activities: list[ActivityData]
 
 
+class ExplanationData(BaseModel):
+    """Erklärung der Empfehlung durch die KI (US-10)."""
+
+    # fallback: Es gilt die Begründung der Regeln.
+    source: Literal["ai", "fallback"]
+    # Nur bei source "ai".
+    text: str | None = None
+    # Warum es keinen Text der KI gibt: kein Schlüssel, im Profil ausgeschaltet, Fehler
+    # oder Zeitüberschreitung, eine Antwort, die nicht gezeigt wird, oder "Fühl mich nicht gut".
+    reason: Literal["no_key", "off", "error", "invalid", "unwell"] | None = None
+    model: str | None = None
+
+
+class AiData(BaseModel):
+    """Einstellung der KI-Erklärung."""
+
+    enabled: bool
+    # Ob ein Schlüssel eingerichtet ist. Ohne ihn geht nichts an die KI.
+    available: bool
+    model: str | None
+    # Wohin die Anfragen gehen, z. B. "api.groq.com".
+    host: str | None
+
+
+class AiSettingUpdate(BaseModel):
+    enabled: bool
+
+
 class TodayData(BaseModel):
     # Was für eine Empfehlung fehlt. null: Der Inhalt ist da.
     missing: Literal["profile", "runs"] | None = None

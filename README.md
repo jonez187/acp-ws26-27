@@ -53,13 +53,15 @@ cd frontend
 npm install
 ```
 
+Für die Erklärung durch die KI (optional): `backend/.env.example` nach `backend/.env` kopieren und den Schlüssel eintragen. Ohne Schlüssel gilt die Begründung der Regeln. Die Datei `.env` nie committen.
+
 Nach einem `git pull` mit neuen Abhängigkeiten `pip install -r requirements-dev.txt` bzw. `npm install` erneut ausführen.
 
 ### Starten (je ein Befehl, zwei Terminals)
 
 ```bash
 # Terminal 1 – Backend (im Ordner backend/, virtuelle Umgebung aktiv)
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --env-file .env
 
 # Terminal 2 – Frontend (im Ordner frontend/)
 npm run dev
