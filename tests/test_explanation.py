@@ -48,8 +48,8 @@ class FakeAi:
         self.answer, self.error = answer, error
         self.messages: list[str] = []
 
-    def complete(self, instructions: str, message: str) -> str:
-        assert instructions == INSTRUCTIONS
+    def complete(self, instructions: str, message: str, as_json: bool = False) -> str:
+        assert instructions == INSTRUCTIONS and not as_json
         self.messages.append(message)
         if self.error:
             raise self.error
@@ -236,6 +236,7 @@ def test_without_key_nothing_is_sent(tmp_path: Path) -> None:
             "available": False,
             "model": None,
             "host": None,
+            "note_consent": False,
         }
 
 
@@ -264,6 +265,7 @@ def test_settings_name_model_and_destination(client: TestClient) -> None:
         "available": True,
         "model": "test-modell",
         "host": "ki.example",
+        "note_consent": False,
     }
 
 
@@ -376,6 +378,11 @@ def test_request_to_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
         {"role": "system", "content": "Anweisung"},
         {"role": "user", "content": "Angaben"},
     ]
+    assert "response_format" not in body
+
+    # US-15: Die Wahl kommt als JSON.
+    OpenAiCompatibleClient("geheim").complete("Anweisung", "Angaben", as_json=True)
+    assert json.loads(requests[-1][0].data)["response_format"] == {"type": "json_object"}
 
 
 def test_slow_service_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -29,6 +29,11 @@ export function formatShortWeekday(day: string): string {
   return shortWeekdayFormat.format(parseDay(day)).replace('.', '')
 }
 
+/** "2026-12-01" → "Di, 01.12." */
+export function formatShortDay(day: string): string {
+  return `${formatShortWeekday(day)}, ${dayMonthFormat.format(parseDay(day))}`.replace(/\.?$/, '.')
+}
+
 /** "2026-12-01" → "Dienstag, 1. Dezember" */
 export function formatLongDay(day: string): string {
   return longDayFormat.format(parseDay(day))

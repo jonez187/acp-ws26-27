@@ -989,3 +989,35 @@ def test_every_recommendation_is_explained(result: Recommendation) -> None:
     assert result.rule_text
     assert all(fact for fact in result.facts)
     assert (result.session.intervals is not None) == (result.session.kind == "hard")
+
+
+# --- Freier Tag auf Wunsch (US-15) ---
+
+
+@pytest.mark.parametrize("day", [FR, MO])
+def test_free_day_allows_a_short_run_on_request(day: date) -> None:
+    result = rhythm_advice(day)
+
+    assert (result.rule, result.session) == ("rhythm_rest", Session("rest"))
+    assert result.on_request == Session("short", (35, 40))
+
+
+# Donnerstag nach dem harten Mittwoch, Sonntag nach dem langen Samstag.
+@pytest.mark.parametrize("day", [DO, SO])
+def test_no_run_on_request_after_a_hard_or_long_day(day: date) -> None:
+    result = rhythm_advice(day)
+
+    assert result.rule == "rhythm_rest"
+    assert result.on_request is None
+
+
+def test_no_run_on_request_after_more_volume() -> None:
+    result = rhythm_advice(FR, extra={MO - timedelta(days=7): (110, False)})
+
+    assert result.rule == "rhythm_rest"
+    assert result.on_request is None
+
+
+def test_only_free_days_of_the_rhythm_allow_a_run_on_request() -> None:
+    assert rhythm_advice(DI).on_request is None
+    assert rhythm_advice(MI).on_request is None
