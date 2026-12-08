@@ -13,17 +13,27 @@ const ROUTES: Route[] = [...NAV_ITEMS.map((item) => item.route), 'import', 'prof
 
 export const START_ROUTE: Route = 'heute'
 
-export function hrefFor(route: Route): string {
-  return `#/${route}`
+/** Mit section führt der Link zu einem Abschnitt der Seite, z. B. #/profil/ki. */
+export function hrefFor(route: Route, section?: string): string {
+  return section ? `#/${route}/${section}` : `#/${route}`
 }
 
 export function navigateTo(route: Route): void {
   window.location.hash = hrefFor(route)
 }
 
+function hashParts(): string[] {
+  return window.location.hash.replace(/^#\/?/, '').split('/')
+}
+
 export function currentRoute(): Route {
-  const name = window.location.hash.replace(/^#\/?/, '')
+  const [name] = hashParts()
   return ROUTES.find((route) => route === name) ?? START_ROUTE
+}
+
+/** Abschnitt aus der URL, z. B. "ki" bei #/profil/ki. */
+export function currentSection(): string | undefined {
+  return hashParts()[1] || undefined
 }
 
 function subscribe(onChange: () => void): () => void {

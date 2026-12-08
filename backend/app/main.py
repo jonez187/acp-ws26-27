@@ -1,7 +1,9 @@
 """Einstiegspunkt der FastAPI-Anwendung.
 
 Start (aus dem Ordner backend/, virtuelle Umgebung aktiv):
-    uvicorn app.main:app --reload
+    uvicorn app.main:app --reload --env-file .env
+
+Ohne die Datei .env läuft die App ohne KI.
 """
 
 from collections.abc import AsyncIterator
@@ -11,13 +13,16 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 
 from app.activity_import.backfill import fill_missing_values
+from app.ai_client import ChatClient, client_from_env
 from app.config import get_db_path
 from app.database import check_db, create_db_engine, init_db
-from app.routers import activities, dashboard, profile, today
+from app.routers import activities, ai, dashboard, profile, today
 
 
-def create_app(db_path: Path | None = None) -> FastAPI:
+def create_app(db_path: Path | None = None, ai_client: ChatClient | None = None) -> FastAPI:
+    """ai_client: ohne Angabe aus den Umgebungsvariablen, siehe app/ai_client.py."""
     resolved_db_path = db_path or get_db_path()
+    resolved_ai_client = ai_client or client_from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -25,6 +30,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         init_db(engine, resolved_db_path)
         fill_missing_values(engine)
         app.state.engine = engine
+        app.state.ai_client = resolved_ai_client
         yield
         engine.dispose()
 
@@ -33,6 +39,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.include_router(activities.router)
     app.include_router(dashboard.router)
     app.include_router(today.router)
+    app.include_router(ai.router)
 
     @app.get("/api/health")
     def health(request: Request) -> dict[str, str]:

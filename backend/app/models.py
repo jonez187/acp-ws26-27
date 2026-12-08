@@ -123,6 +123,34 @@ class PlannedWorkout(Base):
     rest_s: Mapped[int]
 
 
+class AiExplanation(Base):
+    """Erklärung der KI zu einer Empfehlung (US-10). Pro Empfehlung gibt es eine Anfrage.
+
+    key: Prüfsumme aus Modell, Anweisung und allem, was gesendet wurde. Ändert sich die
+    Empfehlung, ändert sich auch der Schlüssel.
+    """
+
+    __tablename__ = "ai_explanation"
+
+    key: Mapped[str] = mapped_column(primary_key=True)
+    day: Mapped[date]
+    model: Mapped[str]
+    text: Mapped[str]
+    # False: Der Text wurde nicht gezeigt, z. B. wegen Zahlen, die nicht übergeben wurden.
+    is_usable: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
+
+class AiSetting(Base):
+    """Ob die KI die Empfehlung erklären darf (US-10). Ohne Zeile: ja."""
+
+    __tablename__ = "ai_setting"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    enabled: Mapped[bool]
+
+
+
 class ActivityDetailsRecord(Base):
     """Messpunkte, Runden und Pausen eines Laufs, siehe app/activity_import/details.py.
 

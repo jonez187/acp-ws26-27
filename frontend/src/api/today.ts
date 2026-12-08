@@ -81,8 +81,29 @@ export type Today =
   | { missing: 'profile' | 'runs'; content: null }
   | { missing: null; content: TodayContent }
 
+/**
+ * Warum es keinen Text der KI gibt: kein Schlüssel, im Profil ausgeschaltet, Fehler oder
+ * Zeitüberschreitung, eine Antwort mit Angaben, die nicht übergeben wurden, oder
+ * "Fühl mich nicht gut".
+ */
+export type ExplanationReason = 'no_key' | 'off' | 'error' | 'invalid' | 'unwell'
+
+/** Erklärung der Empfehlung durch die KI (US-10). fallback: Es gilt die Begründung der Regeln. */
+export type Explanation = {
+  source: 'ai' | 'fallback'
+  /** Nur bei source "ai". */
+  text: string | null
+  reason: ExplanationReason | null
+  model: string | null
+}
+
 export function fetchToday(signal: AbortSignal): Promise<Today> {
   return requestJson<Today>('/api/today', { signal })
+}
+
+/** Erklärung der aktuellen Empfehlung. Pro Empfehlung fragt das Backend die KI nur einmal. */
+export function fetchExplanation(signal: AbortSignal): Promise<Explanation> {
+  return requestJson<Explanation>('/api/today/explanation', { signal })
 }
 
 /** Nimmt den Vorschlag an, verwirft ihn oder nimmt die Entscheidung zurück (null). */

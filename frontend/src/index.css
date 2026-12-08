@@ -759,6 +759,97 @@ fieldset.plain,
   overflow-wrap: anywhere;
 }
 
+/* Erklärung der KI über der Begründung der Regeln (US-10). */
+.ai-explanation {
+  grid-column: 1 / -1;
+  max-width: 68ch;
+}
+
+.why .ai-label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.why .ai-label a {
+  font-weight: 600;
+  color: inherit;
+}
+
+.why .ai-text {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.why .ai-note {
+  margin: 0;
+  font-style: italic;
+}
+
+/* Einstellung im Profil (US-10). */
+.ai-settings {
+  margin-top: 24px;
+}
+
+/* Bekommt den Fokus nur über den Link von der Karte. */
+.ai-settings h2:focus {
+  outline: none;
+}
+
+.ai-settings h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.ai-intro {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.ai-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-switch input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ai-settings [role='status'].hint,
+.ai-settings [role='status'].error {
+  min-height: 1.5em;
+  margin: 2px 0 20px;
+}
+
+.ai-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 40px;
+}
+
+.ai-facts ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.ai-facts p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--muted);
+}
+
 .today-section {
   margin-top: 44px;
 }
