@@ -142,12 +142,32 @@ class AiExplanation(Base):
 
 
 class AiSetting(Base):
-    """Ob die KI die Empfehlung erklären darf (US-10). Ohne Zeile: ja."""
+    """Ob die KI genutzt werden darf (US-10, US-15). Ohne Zeile: ja, aber ohne Einwilligung."""
 
     __tablename__ = "ai_setting"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     enabled: Mapped[bool]
+    # Wann eingewilligt wurde, dass Hinweise zum Tag an die KI gehen. None: nicht.
+    note_consent_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+
+
+class DayNote(Base):
+    """Hinweis zum Tag und was die KI daraufhin gewählt hat (US-15).
+
+    Nur für seinen Tag gespeichert, danach gelöscht. Einheiten wie in app/coach/choices.py.
+    """
+
+    __tablename__ = "day_note"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    text: Mapped[str]
+    planned: Mapped[dict[str, Any]] = mapped_column(JSON)
+    options: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    chosen: Mapped[int]
+    reason: Mapped[str]
+    model: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 

@@ -1,9 +1,10 @@
 """Stellt zusammen, was die Seite "Heute" zeigt."""
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
+from app.coach.choices import Note, is_still_valid
 from app.coach.rules import ProposalChoice, Reaction, Recommendation, SessionKind, recommend
 from app.coach.training import History, Intervals, RunKind, StoredRun, classify_runs
 from app.coach.wording import runs_text
@@ -42,6 +43,9 @@ class Today:
     reaction: Reaction | None
     # Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht.
     can_shorten: bool
+    # Hinweis zum Tag, nach dem die KI gewählt hat (US-15). None ohne oder wenn er nicht
+    # mehr zur Empfehlung der Regeln passt.
+    note: Note | None
     used_runs: list[RunSummary]
     # Montag bis Sonntag der laufenden Woche.
     week: list[WeekDay]
@@ -57,11 +61,12 @@ def build_today(
     choices: Mapping[date, ProposalChoice] | None = None,
     reactions: Mapping[date, Reaction] | None = None,
     planned: Mapping[date, Intervals] | None = None,
+    notes: Mapping[date, Note] | None = None,
 ) -> Today | None:
     """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners.
 
-    choices, reactions: Entscheidungen zu Vorschlägen und Rückmeldungen zum Tag. Sie gelten
-    nur für ihren Tag. planned: an einem Tag geplante Intervalle.
+    choices, reactions, notes: Entscheidungen zu Vorschlägen, Rückmeldungen und Hinweise
+    zum Tag. Sie gelten nur für ihren Tag. planned: an einem Tag geplante Intervalle.
     """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     current = [run for run in stored if run.start_time <= now]
@@ -86,6 +91,22 @@ def build_today(
     without_reaction = (
         recommend(goal, history, is_today, choice, decided_days=decided) if reaction else recommendation
     )
+    note = (notes or {}).get(history.day)
+    if note and not is_still_valid(note, recommendation):
+        note = None
+    if note:
+        proposal = recommendation.proposal
+        if proposal and note.session == proposal.session and note.session != note.planned:
+            # Die KI hat das Angebot der Regeln gewählt. Begründet wird es wie angenommen.
+            recommendation = recommend(goal, history, is_today, "accept", reaction, decided)
+        elif note.session != recommendation.session:
+            recommendation = replace(
+                recommendation,
+                session=note.session,
+                alternatives=[s for s in recommendation.alternatives if s != note.session],
+            )
+        # Entschieden ist mit dem Hinweis, ein offener Vorschlag stünde nur im Weg.
+        recommendation = replace(recommendation, proposal=None)
     used_ids = {run.id for run in recommendation.used_runs}
     return Today(
         today=today,
@@ -93,7 +114,10 @@ def build_today(
         headline=_headline(sum(len(entry.runs) for entry in week), recommendation, is_today),
         recommendation=recommendation,
         reaction=reaction,
-        can_shorten=without_reaction.session.kind != "rest",
+        # Hat die KI nach dem Hinweis einen Ruhetag gewählt, gibt es auch nichts zu kürzen.
+        can_shorten=without_reaction.session.kind != "rest"
+        and (note is None or note.session.kind != "rest"),
+        note=note,
         used_runs=[run for run in summaries if run.id in used_ids],
         week=week,
         last_run=summaries[-1],

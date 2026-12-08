@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.activity_import.types import MAX_NAME_LENGTH
+from app.coach.choices import MAX_TEXT_LENGTH as MAX_NOTE_LENGTH
 from app.coach.rules import ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
 from app.coach.workouts import Focus
 from app.coach.training import RunKind
@@ -146,6 +147,29 @@ class ProposalDecision(BaseModel):
     choice: ProposalChoice | None
 
 
+class NoteRequest(BaseModel):
+    day: date
+    # null oder leer: Hinweis entfernen.
+    text: Annotated[str, Field(max_length=MAX_NOTE_LENGTH)] | None
+
+
+class NoteData(BaseModel):
+    """Hinweis zum Tag und die Wahl der KI, siehe app/coach/choices.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    text: str
+    # Was die Regeln geplant hatten.
+    planned: SessionData
+    # Was zur Wahl stand, chosen ist der Index der Wahl.
+    options: list[SessionData]
+    chosen: int
+    reason: str
+    model: str
+    # Ob der Hinweis nach Beschwerden klingt. Dann gab es nur Leichteres zur Wahl.
+    complaint: bool
+
+
 class ReactionDecision(BaseModel):
     day: date
     # null: Rückmeldung zurücknehmen.
@@ -182,6 +206,8 @@ class TodayContent(BaseModel):
     reaction: Reaction | None
     # Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht.
     can_shorten: bool
+    # Hinweis zum Tag, nach dem die KI gewählt hat (US-15).
+    note: NoteData | None
     used_runs: list[RunSummaryData]
     week: list[WeekDayData]
     last_run: RunSummaryData
@@ -203,7 +229,7 @@ class ExplanationData(BaseModel):
 
 
 class AiData(BaseModel):
-    """Einstellung der KI-Erklärung."""
+    """Einstellung der KI."""
 
     enabled: bool
     # Ob ein Schlüssel eingerichtet ist. Ohne ihn geht nichts an die KI.
@@ -211,13 +237,29 @@ class AiData(BaseModel):
     model: str | None
     # Wohin die Anfragen gehen, z. B. "api.groq.com".
     host: str | None
+    # Ob Hinweise zum Tag an die KI gehen dürfen (US-15).
+    note_consent: bool
 
 
 class AiSettingUpdate(BaseModel):
     enabled: bool
 
 
+class NoteConsentUpdate(BaseModel):
+    # false: widerrufen, gespeicherte Hinweise werden gelöscht.
+    consent: bool
+
+
 class TodayData(BaseModel):
     # Was für eine Empfehlung fehlt. null: Der Inhalt ist da.
     missing: Literal["profile", "runs"] | None = None
     content: TodayContent | None = None
+
+
+class NoteResult(BaseModel):
+    """Antwort auf einen Hinweis zum Tag (US-15)."""
+
+    # chosen: Die KI hat gewählt. removed: Der Hinweis ist entfernt. error: keine Antwort der
+    # KI. invalid: Die Antwort passte nicht. Bei error und invalid gilt die Empfehlung der Regeln.
+    result: Literal["chosen", "removed", "error", "invalid"]
+    today: TodayData

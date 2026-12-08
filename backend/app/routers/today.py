@@ -1,4 +1,4 @@
-"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17, US-10)."""
+"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17, US-10, US-15)."""
 
 import hashlib
 import logging
@@ -7,11 +7,12 @@ from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.ai_client import describe_error
-from app.coach import explanation
+from app.coach import choices, explanation, note_ai
+from app.coach.choices import Note
 from app.coach.today import Today, build_today
 from app.database import Base, SessionDep
 from app.coach.training import Intervals
@@ -20,15 +21,18 @@ from app.models import (
     Activity,
     AiExplanation,
     DayChoice,
+    DayNote,
     DayReaction,
     PlannedWorkout,
     Profile,
 )
-from app.routers.ai import AiClientDep, is_enabled
+from app.routers.ai import AiClientDep, has_note_consent, is_enabled
 from app.routers.dashboard import get_now
 from app.schemas import (
     ActivityData,
     ExplanationData,
+    NoteRequest,
+    NoteResult,
     ProposalDecision,
     ReactionDecision,
     TodayContent,
@@ -66,6 +70,8 @@ def explain(session: SessionDep, now: NowDep, ai_client: AiClientDep) -> Explana
     if loaded is None or loaded[1] is None:
         raise HTTPException(409, "Für heute gibt es keine Empfehlung.")
     goal, today, _ = loaded
+    if today.note:
+        raise HTTPException(409, "Mit einem Hinweis zum Tag begründet die KI ihre Wahl selbst.")
     if ai_client is None:
         return ExplanationData(source="fallback", reason="no_key")
     if not is_enabled(session):
@@ -122,8 +128,69 @@ def react(decision: ReactionDecision, session: SessionDep, now: NowDep) -> Today
         raise HTTPException(409, OUTDATED)
     if decision.reaction == "less_time" and not content.can_shorten:
         raise HTTPException(409, "An einem Ruhetag gibt es nichts zu kürzen.")
+    # "Passt" ändert nichts an der Empfehlung, alles andere schon. Der Hinweis zum Tag galt
+    # dann für eine andere und wird verworfen.
+    if {content.reaction, decision.reaction} - {None, "fits"}:
+        _delete_note(session, decision.day)
     _store(session, DayReaction, decision.day, reaction=decision.reaction)
     return _remember_plan(session, now, decision.day)
+
+
+@router.put("/note")
+def save_note(
+    request: NoteRequest, session: SessionDep, now: NowDep, ai_client: AiClientDep
+) -> NoteResult:
+    """Die KI wählt nach dem Hinweis zum Tag aus dem, was die Regeln erlauben (US-15).
+
+    Ohne Text wird der Hinweis entfernt. Gibt die KI keine passende Antwort, gilt die
+    Empfehlung der Regeln, und ein früherer Hinweis zum Tag wird verworfen.
+    """
+    loaded = _load(session, now, with_note=False)
+    today = loaded[1] if loaded else None
+    if today is None or today.day != request.day:
+        raise HTTPException(409, OUTDATED)
+    text = (request.text or "").strip()
+    if not text:
+        _delete_note(session, request.day)
+        return NoteResult(result="removed", today=_remember_plan(session, now, request.day))
+    if ai_client is None or not is_enabled(session):
+        raise HTTPException(409, "Die KI ist nicht eingerichtet oder im Profil ausgeschaltet.")
+    if not has_note_consent(session):
+        raise HTTPException(409, "Ohne Einwilligung geht kein Hinweis an die KI.")
+    recommendation = today.recommendation
+    if recommendation.rule == "unwell":
+        raise HTTPException(409, "Wenn du dich nicht gut fühlst, geht nichts an die KI.")
+
+    goal = loaded[0] if loaded else ""
+    options = choices.options(recommendation, text)
+    lines = note_ai.message_lines(
+        explanation.sent_lines(today, goal), recommendation, options, text, today.today, today.day
+    )
+    _delete_note(session, request.day)
+    try:
+        answer = ai_client.complete(note_ai.INSTRUCTIONS, "\n".join(lines), as_json=True)
+    except Exception as error:
+        logger.warning("Keine Wahl der KI: %s", describe_error(error))
+        return NoteResult(result="error", today=_remember_plan(session, now, request.day))
+    parsed = note_ai.parse(answer, len(options), lines)
+    if parsed is None:
+        logger.warning("Unbrauchbare Wahl der KI: %s", answer[:300])
+        return NoteResult(result="invalid", today=_remember_plan(session, now, request.day))
+    chosen, reason = parsed
+    session.add(
+        DayNote(
+            day=request.day,
+            text=text,
+            planned=choices.session_to_json(recommendation.session),
+            options=[choices.session_to_json(option) for option in options],
+            chosen=chosen,
+            reason=reason,
+            model=ai_client.model,
+            created_at=now,
+        )
+    )
+    session.commit()
+    return NoteResult(result="chosen", today=_remember_plan(session, now, request.day))
 
 
 def _remember_plan(session: Session, now: datetime, day: date) -> TodayData:
@@ -136,8 +203,10 @@ def _remember_plan(session: Session, now: datetime, day: date) -> TodayData:
         session.flush()
     if content:
         intervals = content.recommendation.session.intervals
-        decided = content.reaction == "fits" or (
-            content.proposal is not None and content.proposal.choice == "accept"
+        decided = (
+            content.reaction == "fits"
+            or content.note is not None
+            or (content.proposal is not None and content.proposal.choice == "accept")
         )
         if decided and intervals:
             session.add(PlannedWorkout(day=day, **intervals.model_dump()))
@@ -156,10 +225,22 @@ def _store(session: Session, model: type[Base], day: date, **values: str | None)
     session.commit()
 
 
+def _delete_note(session: Session, day: date) -> None:
+    session.execute(delete(DayNote).where(DayNote.day == day))
+    session.commit()
+
+
 def _load(
-    session: Session, now: datetime
+    session: Session, now: datetime, with_note: bool = True
 ) -> tuple[str, Today | None, dict[int, Activity]] | None:
-    """Ziel, Inhalt der Seite und alle Läufe. None ohne Profil, Inhalt None ohne Läufe."""
+    """Ziel, Inhalt der Seite und alle Läufe. None ohne Profil, Inhalt None ohne Läufe.
+
+    with_note: False liefert die Empfehlung der Regeln ohne den Hinweis zum Tag.
+    """
+    # Hinweise zum Tag werden nur für ihren Tag gebraucht. Sie können Gesundheitliches
+    # enthalten und sollen nicht länger liegen bleiben.
+    if session.execute(delete(DayNote).where(DayNote.day < now.astimezone().date())).rowcount:
+        session.commit()
     profile = session.get(Profile, PROFILE_ID)
     if profile is None:
         return None
@@ -174,6 +255,11 @@ def _load(
         for stored in session.scalars(select(PlannedWorkout))
     }
     reactions = {stored.day: stored.reaction for stored in session.scalars(select(DayReaction))}
+    notes = (
+        {stored.day: _note(stored) for stored in session.scalars(select(DayNote))}
+        if with_note
+        else {}
+    )
     today = build_today(
         profile.goal,
         profile.max_hr,
@@ -182,8 +268,20 @@ def _load(
         choices=choices,
         reactions=reactions,
         planned=planned,
+        notes=notes,
     )
     return profile.goal, today, activities
+
+
+def _note(stored: DayNote) -> Note:
+    return Note(
+        text=stored.text,
+        planned=choices.session_from_json(stored.planned),
+        options=tuple(choices.session_from_json(option) for option in stored.options),
+        chosen=stored.chosen,
+        reason=stored.reason,
+        model=stored.model,
+    )
 
 
 def _today(session: Session, now: datetime) -> TodayData:

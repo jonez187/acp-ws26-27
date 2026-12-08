@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import {
   decideProposal,
   fetchToday,
+  saveNote,
   saveReaction,
+  type NoteOutcome,
   type ProposalChoice,
   type Reaction,
   type Today,
@@ -21,9 +23,10 @@ type ContentProps = {
   content: TodayContent
   onDecide: (choice: ProposalChoice | null) => Promise<void>
   onReact: (reaction: Reaction | null) => Promise<void>
+  onNote: (text: string | null) => Promise<NoteOutcome>
 }
 
-function Content({ content, onDecide, onReact }: ContentProps) {
+function Content({ content, onDecide, onReact, onNote }: ContentProps) {
   const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
@@ -52,6 +55,8 @@ function Content({ content, onDecide, onReact }: ContentProps) {
         reaction={content.reaction}
         canShorten={content.can_shorten}
         onReact={onReact}
+        note={content.note}
+        onNote={onNote}
       />
 
       <section className="today-section" aria-labelledby="week-heading">
@@ -117,6 +122,11 @@ function TodayPage() {
         }}
         onReact={async (reaction) => {
           setState({ kind: 'ready', today: await saveReaction(content.day, reaction) })
+        }}
+        onNote={async (text) => {
+          const { result, today } = await saveNote(content.day, text)
+          setState({ kind: 'ready', today })
+          return result
         }}
       />
     )

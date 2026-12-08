@@ -29,8 +29,11 @@ class ChatClient(Protocol):
     # Wohin die Anfragen gehen, z. B. "api.groq.com".
     host: str
 
-    def complete(self, instructions: str, message: str) -> str:
-        """Antwort der KI. Wirft bei Fehlern und nach TIMEOUT_S."""
+    def complete(self, instructions: str, message: str, as_json: bool = False) -> str:
+        """Antwort der KI. Wirft bei Fehlern und nach TIMEOUT_S.
+
+        as_json: Die Antwort ist ein JSON-Objekt, wie es die Anweisung beschreibt.
+        """
         ...
 
 
@@ -41,16 +44,16 @@ class OpenAiCompatibleClient:
         self.model = model
         self.host = urlparse(base_url).netloc
 
-    def complete(self, instructions: str, message: str) -> str:
-        future = _POOL.submit(self._post, instructions, message)
+    def complete(self, instructions: str, message: str, as_json: bool = False) -> str:
+        future = _POOL.submit(self._post, instructions, message, as_json)
         try:
             return future.result(timeout=TIMEOUT_S)
         except futures.TimeoutError as error:
             # Bis Python 3.10 ist das ein anderer Fehler als TimeoutError.
             raise TimeoutError(f"Keine Antwort nach {TIMEOUT_S} s") from error
 
-    def _post(self, instructions: str, message: str) -> str:
-        body = {
+    def _post(self, instructions: str, message: str, as_json: bool) -> str:
+        body: dict[str, object] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": instructions},
@@ -59,6 +62,8 @@ class OpenAiCompatibleClient:
             "temperature": 0.3,
             "max_completion_tokens": MAX_TOKENS,
         }
+        if as_json:
+            body["response_format"] = {"type": "json_object"}
         request = urllib.request.Request(
             self._url,
             data=json.dumps(body).encode(),

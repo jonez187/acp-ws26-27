@@ -547,6 +547,125 @@ fieldset.plain,
   font-weight: 600;
 }
 
+/* Hinweis zum Tag an den Coach (US-15) */
+
+.coach-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 62ch;
+  margin-top: -8px;
+}
+
+.coach-note p {
+  margin: 0;
+}
+
+.coach-note label {
+  font-weight: 700;
+}
+
+/* Einstieg: erklärt, was man hier tun kann, statt nur ein Link zu sein. */
+.coach-note-open {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 18px 14px 14px;
+  border: 2px solid var(--deep);
+  border-radius: 18px;
+  font: inherit;
+  text-align: left;
+  color: var(--deep);
+  background: transparent;
+  cursor: pointer;
+}
+
+.coach-note-open:hover {
+  background: rgb(255 255 255 / 30%);
+}
+
+.coach-note-open svg {
+  flex: none;
+  margin-top: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.coach-note-open > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.coach-note-title {
+  font-weight: 700;
+}
+
+.coach-note-sub {
+  font-size: 0.9rem;
+}
+
+.coach-note-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+/* Kennzeichnet, was noch nicht ausgereift ist. Nimmt die Textfarbe der Umgebung an. */
+.beta {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  vertical-align: 0.2em;
+}
+
+.coach-note textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 2px solid var(--deep);
+  border-radius: 12px;
+  font: inherit;
+  color: var(--deep);
+  background: rgb(255 255 255 / 55%);
+  resize: vertical;
+}
+
+.coach-note-hint {
+  font-size: 0.9rem;
+}
+
+.coach-note-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--deep);
+}
+
+.coach-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.coach-note-problem {
+  font-weight: 600;
+}
+
 /* Vorschlag, eine ausgefallene Einheit nachzuholen */
 
 .proposal {
@@ -738,16 +857,76 @@ fieldset.plain,
 }
 
 .why {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 4px;
+}
+
+.why h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
 .why p {
-  margin: 0 0 6px;
+  margin: 0;
 }
 
-.why ul {
+/* Was die KI sagt, abgesetzt von der Begründung der Regeln (US-10, US-15). */
+.ai-explanation {
+  max-width: 68ch;
+  padding: 16px 20px 14px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 40%);
+}
+
+.ai-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+}
+
+.why .ai-panel-head h3 {
+  margin: 0;
+}
+
+.why .ai-text {
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.why .ai-note {
+  font-style: italic;
+}
+
+.why .ai-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 12px;
+  font-size: 0.85rem;
+}
+
+.ai-panel-foot a {
+  font-weight: 600;
+  color: inherit;
+}
+
+.why-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 24px 48px;
+}
+
+.why .why-rule {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.why-facts {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -755,39 +934,54 @@ fieldset.plain,
   padding-left: 20px;
 }
 
-.why li {
+.why-facts li {
   overflow-wrap: anywhere;
 }
 
-/* Erklärung der KI über der Begründung der Regeln (US-10). */
-.ai-explanation {
-  grid-column: 1 / -1;
-  max-width: 68ch;
+/* Läufe als ruhige Liste: Tag, Name, Dauer und Art in festen Spalten. */
+.why-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.why .ai-label {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin: 0 0 4px;
-  font-size: 0.85rem;
-  font-weight: 700;
+.why-runs li {
+  display: grid;
+  grid-template-columns: 6.2em minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgb(13 38 32 / 22%);
 }
 
-.why .ai-label a {
+.why-runs li:first-child {
+  padding-top: 0;
+}
+
+.why-runs li:last-child {
+  border-bottom: 0;
+}
+
+.why-run-day {
   font-weight: 600;
-  color: inherit;
+  white-space: nowrap;
 }
 
-.why .ai-text {
-  margin: 0;
-  font-size: 1.05rem;
-  line-height: 1.55;
+.why-run-name {
+  overflow-wrap: anywhere;
 }
 
-.why .ai-note {
-  margin: 0;
-  font-style: italic;
+.why-run-meta {
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .why-runs li {
+    grid-template-columns: 6.2em minmax(0, 1fr);
+  }
+
+  .why-run-meta {
+    grid-column: 2;
+  }
 }
 
 /* Einstellung im Profil (US-10). */
@@ -848,6 +1042,15 @@ fieldset.plain,
   max-width: 62ch;
   margin: 0;
   color: var(--muted);
+}
+
+.ai-facts .error {
+  margin-top: 8px;
+  color: var(--error);
+}
+
+.ai-facts .button {
+  margin-top: 12px;
 }
 
 .today-section {

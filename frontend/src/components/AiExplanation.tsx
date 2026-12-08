@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { modelName } from '../api/ai'
 import { fetchExplanation, type Explanation, type ExplanationReason } from '../api/today'
-import { hrefFor } from '../routing'
+import AiPanel from './AiPanel'
 
 type LoadState =
   | { kind: 'loading' }
@@ -56,18 +55,13 @@ function AiExplanation() {
   }
 
   return (
-    <div className="ai-explanation">
-      <p className="ai-label">
-        <span>
-          {explanation?.source === 'ai' && explanation.model
-            ? `KI-generiert mit ${modelName(explanation.model)}`
-            : 'Erklärung durch die KI'}
-        </span>
-        <a href={hrefFor('profil', 'ki')}>Was bekommt die KI?</a>
-      </p>
+    <AiPanel
+      title="Was die KI dazu sagt"
+      model={explanation?.source === 'ai' ? explanation.model : null}
+    >
       {/* Bleibt bestehen, damit Screenreader den nachgeladenen Text ansagen. */}
       <div role="status">{content}</div>
-    </div>
+    </AiPanel>
   )
 }
 

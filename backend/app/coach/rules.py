@@ -132,6 +132,9 @@ class Recommendation:
     # True: zu wenig Daten für eine persönliche Empfehlung.
     is_general: bool = False
     proposal: Proposal | None = None
+    # Was statt eines freien Tages im Rhythmus auf Wunsch gelaufen werden darf. Wählen kann
+    # es nur die KI nach einem Hinweis zum Tag (US-15).
+    on_request: Session | None = None
 
 
 @dataclass(frozen=True)
@@ -206,15 +209,20 @@ def _unwell() -> Recommendation:
     )
 
 
+def less_time_session(planned: Session) -> Session:
+    """Was bei weniger Zeit statt der geplanten Einheit gilt. Nicht für Ruhetage."""
+    _, planned_high = planned.minutes or LESS_TIME
+    # Geplant ist immer mindestens 25 Minuten, die Spanne bleibt also erhalten.
+    return Session("short", (LESS_TIME[0], min(LESS_TIME[1], planned_high)))
+
+
 def _less_time(planned: Recommendation, is_today: bool) -> Recommendation:
     """Ein kurzer lockerer Lauf statt der geplanten Einheit."""
     planned_low, planned_high = planned.session.minutes or LESS_TIME
-    # Geplant ist immer mindestens 25 Minuten, die Spanne bleibt also erhalten.
-    minutes = (LESS_TIME[0], min(LESS_TIME[1], planned_high))
     return Recommendation(
         rule="less_time",
         rule_text="weniger Zeit",
-        session=Session("short", minutes),
+        session=less_time_session(planned.session),
         alternatives=[REST],
         facts=[
             f"Du hast {'heute' if is_today else 'morgen'} weniger Zeit.",
@@ -253,6 +261,11 @@ def _rhythm_rest(situation: Situation) -> Recommendation | None:
         return None
     history, habits = situation.history, situation.rhythm.habits
     days = [weekday_text(day) for day in sorted(habits) if habits[day] not in ("off", "mixed")]
+    # Frei ist der Tag nur aus Gewohnheit. Nach einem harten oder langen Tag und bei deutlich
+    # mehr Umfang braucht es die Pause aber wirklich.
+    needs_rest = (
+        any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history)
+    )
     return Recommendation(
         rule="rhythm_rest",
         rule_text="in deinem Rhythmus ein freier Tag",
@@ -263,6 +276,7 @@ def _rhythm_rest(situation: Situation) -> Recommendation | None:
             f"Deine üblichen Lauftage: {', '.join(days)}",
         ],
         used_runs=history.between(1, WEEK_BEFORE),
+        on_request=None if needs_rest else _short_session(history),
     )
 
 

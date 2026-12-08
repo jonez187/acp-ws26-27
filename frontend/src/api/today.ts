@@ -45,6 +45,21 @@ export type Proposal = {
   choice: ProposalChoice | null
 }
 
+/** Hinweis zum Tag und was die KI daraufhin gewählt hat (US-15). */
+export type Note = {
+  text: string
+  /** Was die Regeln geplant hatten. */
+  planned: Session
+  /** Was zur Wahl stand, chosen ist der Index der Wahl. */
+  options: Session[]
+  chosen: number
+  /** Begründung der KI. */
+  reason: string
+  model: string
+  /** Klingt nach Beschwerden. Dann gab es nur Leichteres zur Wahl. */
+  complaint: boolean
+}
+
 export type RunSummary = {
   id: number
   /** Tag in Ortszeit, z. B. "2026-12-01". */
@@ -69,6 +84,8 @@ export type TodayContent = {
   reaction: Reaction | null
   /** Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht. */
   can_shorten: boolean
+  /** Hinweis zum Tag, nach dem die KI gewählt hat. */
+  note: Note | null
   used_runs: RunSummary[]
   /** Montag bis Sonntag der laufenden Woche. */
   week: WeekDay[]
@@ -121,5 +138,22 @@ export function saveReaction(day: string, reaction: Reaction | null): Promise<To
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ day, reaction }),
+  })
+}
+
+/**
+ * chosen: Die KI hat gewählt. removed: Der Hinweis ist entfernt. error: keine Antwort der KI.
+ * invalid: Die Antwort passte nicht. Bei error und invalid gilt die Empfehlung der Regeln.
+ */
+export type NoteOutcome = 'chosen' | 'removed' | 'error' | 'invalid'
+
+export type NoteResult = { result: NoteOutcome; today: Today }
+
+/** Die KI wählt nach dem Hinweis zum Tag. null oder leer entfernt ihn. */
+export function saveNote(day: string, text: string | null): Promise<NoteResult> {
+  return requestJson<NoteResult>('/api/today/note', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, text }),
   })
 }
