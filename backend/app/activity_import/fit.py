@@ -71,6 +71,9 @@ def _parse_session(session: fitdecode.FitDataMessage, messages: _Messages) -> Pa
         points=_points(messages["record"], start_time, duration),
         laps=_laps(messages["lap"], start_time, duration),
         pauses=_pauses(messages["event"], start_time, duration),
+        ascent_m=_meters(_value(session, "total_ascent")),
+        descent_m=_meters(_value(session, "total_descent")),
+        avg_cadence_spm=_cadence(session, "avg_running_cadence", "avg_fractional_cadence"),
     )
     heart_rates = [point.hr for point in details.points if point.hr]
     return build_run(
@@ -97,6 +100,27 @@ def _workout_name(messages: _Messages) -> str | None:
 
 def _value(message: fitdecode.FitDataMessage, field: str) -> Any:
     return message.get_value(field, fallback=None)
+
+
+def _meters(value: Any) -> float | None:
+    """Höhenmeter. 0 ist ein gültiger Wert, etwa auf dem Laufband."""
+    meters = finite(value)
+    return meters if meters is not None and meters >= 0 else None
+
+
+def _cadence(
+    message: fitdecode.FitDataMessage,
+    field: str = "cadence",
+    fraction: str = "fractional_cadence",
+) -> float | None:
+    """Schritte pro Minute. FIT speichert Doppelschritte, also die Schritte eines Fußes."""
+    # Ohne Sportart heißt das Feld der Session nur "avg_cadence".
+    strides = positive(_value(message, field))
+    if strides is None and field == "avg_running_cadence":
+        strides = positive(_value(message, "avg_cadence"))
+    if strides is None:
+        return None
+    return (strides + (finite(_value(message, fraction)) or 0)) * 2
 
 
 def _offset_s(
@@ -130,6 +154,7 @@ def _points(
                 hr=positive(_value(record, "heart_rate")),
                 altitude_m=finite(_value(record, "altitude")) if altitude is None else altitude,
                 distance_m=finite(_value(record, "distance")),
+                cadence_spm=_cadence(record),
             )
         )
     return points

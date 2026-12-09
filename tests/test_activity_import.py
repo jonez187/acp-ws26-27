@@ -340,6 +340,37 @@ def test_missing_details_are_added_on_reimport(app: FastAPI, client: TestClient)
     assert upload_one(client, "a.gpx", make_gpx())["message"] == "Bereits importiert"
 
 
+
+def test_new_values_are_added_on_reimport(app: FastAPI, client: TestClient) -> None:
+    """Läufe, die vor der Kadenz importiert wurden, bekommen sie beim erneuten Import."""
+    content = make_fit(record_hrs=(140, 150), cadence=(85, 0), ascent_m=(12, 10))
+    upload(client, "a.fit", content)
+    with Session(app.state.engine) as session:
+        record = session.scalars(select(ActivityDetailsRecord)).one()
+        old = dict(record.data)
+        for key in ("cadence_spm", "ascent_m", "descent_m"):
+            del old[key]
+        record.data = old
+        session.commit()
+
+    result = upload_one(client, "a.fit", content)
+
+    assert result["message"] == "Bereits importiert · Messpunkte ergänzt"
+    [data] = details(app)
+    assert (data["cadence_spm"], data["ascent_m"]) == ([170, 170], 12)
+
+
+def test_reimport_without_new_values_keeps_details(app: FastAPI, client: TestClient) -> None:
+    """Eine GPX-Datei ohne Kadenz ergänzt nichts, auch wenn der Schlüssel fehlt."""
+    upload(client, "a.gpx", make_gpx())
+    with Session(app.state.engine) as session:
+        record = session.scalars(select(ActivityDetailsRecord)).one()
+        record.data = {key: value for key, value in record.data.items() if key != "cadence_spm"}
+        session.commit()
+
+    assert upload_one(client, "a.gpx", make_gpx())["message"] == "Bereits importiert"
+
+
 def test_filename_is_stored(client: TestClient) -> None:
     upload(client, "a.fit.gz", gzip.compress(make_fit()))
     upload(client, "b.zip", make_zip({"x/c.fit": make_fit(start=START + timedelta(days=1))}))

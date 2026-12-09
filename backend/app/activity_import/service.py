@@ -4,6 +4,7 @@ import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -95,9 +96,15 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
             activity.source_filename = filename
         if activity.name is None:
             activity.name = run.name
-        if run.details and session.get(ActivityDetailsRecord, activity.id) is None:
-            data = run.details.to_json()
-            session.add(ActivityDetailsRecord(activity_id=activity.id, data=data))
+        record = session.get(ActivityDetailsRecord, activity.id)
+        data = run.details.to_json() if run.details else None
+        # Auch Läufe, deren Messpunkte schon da sind, aber noch ohne später eingeführte
+        # Werte wie die Kadenz.
+        if data and (record is None or _adds_values(data, record.data)):
+            if record is None:
+                session.add(ActivityDetailsRecord(activity_id=activity.id, data=data))
+            else:
+                record.data = data
             activity.route = route_from_details(data)
             activity.effort = effort_from_details(data)
             session.flush()
@@ -125,6 +132,17 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
         moving_time_s=saved[0].moving_time_s,
         activity_ids=activity_ids,
     )
+
+
+def _adds_values(new: dict[str, Any], old: dict[str, Any]) -> bool:
+    """Ob die neuen Messpunkte Angaben enthalten, die beim früheren Import fehlten."""
+    return any(key not in old and _has_value(value) for key, value in new.items())
+
+
+def _has_value(value: Any) -> bool:
+    if isinstance(value, list):
+        return any(item is not None for item in value)
+    return value is not None
 
 
 def _find_duplicate(session: Session, start_time: datetime) -> Activity | None:

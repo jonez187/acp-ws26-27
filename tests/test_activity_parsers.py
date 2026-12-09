@@ -340,11 +340,15 @@ def test_details_as_json() -> None:
         "hr": [140, None],
         "altitude_m": [400.0, None],
         "distance_m": [0, None],
+        "cadence_spm": [None, None],
         "laps": [
             {"start_s": 0, "moving_time_s": 300.1, "distance_m": 1000.0, "avg_hr": 145},
             {"start_s": 400, "moving_time_s": 240, "distance_m": 1000, "avg_hr": None},
         ],
         "pauses": [[300.1, 400]],
+        "ascent_m": None,
+        "descent_m": None,
+        "avg_cadence_spm": None,
     }
 
 
@@ -462,3 +466,71 @@ def test_too_few_points(samples: list[tuple[float, float]]) -> None:
 )
 def test_sport_names_of_different_apps(raw: object, expected: str) -> None:
     assert classify_sport(raw)[0] == expected
+
+
+# --- Kadenz und Höhenmeter der Uhr ---
+
+
+def test_fit_cadence_counts_both_feet() -> None:
+    # 85 Doppelschritte und 64/128 = 85,5 pro Fuß
+    details = parse_fit(make_fit(record_hrs=(140, 150), cadence=(85, 64)))[0].details
+
+    assert details is not None
+    assert [point.cadence_spm for point in details.points] == [171, 171]
+
+
+def test_fit_standing_has_no_cadence() -> None:
+    details = parse_fit(make_fit(record_hrs=(140,), cadence=(0, 0)))[0].details
+
+    assert details is not None
+    assert details.points[0].cadence_spm is None
+
+
+def test_fit_ascent_from_the_watch() -> None:
+    details = parse_fit(make_fit(record_hrs=(140,), ascent_m=(12, 0)))[0].details
+
+    assert details is not None
+    # 0 m bergab ist ein Messwert, kein fehlender Wert.
+    assert (details.ascent_m, details.descent_m) == (12, 0)
+
+
+def test_fit_without_ascent() -> None:
+    details = parse_fit(make_fit(record_hrs=(140,)))[0].details
+
+    assert details is not None
+    assert (details.ascent_m, details.descent_m) == (None, None)
+
+
+def test_gpx_cadence() -> None:
+    content = make_gpx([(0, 0, 150), (5, 15, 150)]).replace(
+        b"<ns3:hr>150</ns3:hr>", b"<ns3:hr>150</ns3:hr><ns3:cad>84</ns3:cad>"
+    )
+
+    details = parse_gpx(content)[0].details
+
+    assert details is not None
+    assert [point.cadence_spm for point in details.points] == [168, 168]
+
+
+def test_tcx_cadence() -> None:
+    extension = (
+        b"<Extensions><TPX xmlns=\"http://www.garmin.com/xmlschemas/ActivityExtension/v2\">"
+        b"<RunCadence>80</RunCadence></TPX></Extensions></Trackpoint>"
+    )
+    content = make_tcx(with_position=True).replace(b"</Trackpoint>", extension)
+
+    details = parse_tcx(content)[0].details
+
+    assert details is not None
+    assert {point.cadence_spm for point in details.points} == {160}
+
+
+@pytest.mark.parametrize("sport", ["running", None])
+def test_fit_average_cadence_from_the_watch(sport: str | None) -> None:
+    # 85 + 1/128 Doppelschritte
+    content = make_fit(sport=sport, record_hrs=(140,), avg_cadence=(85, 1))
+
+    details = parse_fit(content)[0].details
+
+    assert details is not None
+    assert details.avg_cadence_spm == pytest.approx(170.016, abs=0.001)

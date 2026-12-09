@@ -33,6 +33,7 @@ class TrackPoint:
     lon: float
     hr: float | None = None
     altitude_m: float | None = None
+    cadence_spm: float | None = None
     # Erster Punkt eines neuen Abschnitts: Der Weg dorthin zählt als Pause.
     starts_segment: bool = False
 

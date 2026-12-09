@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { forgetOpened, getOpened, getSavedQuery, matchesQuery, saveQuery } from '../activityList'
 import { fetchActivities, type Activity } from '../api/activities'
 import ActivityItem from '../components/ActivityItem'
-import { formatDistance, formatHours } from '../format'
+import { formatDistance, formatHours, formatLongDate } from '../format'
 import { hrefFor } from '../routing'
 import { groupByWeek, type ActivityWeek } from '../weeks'
 
@@ -27,6 +28,11 @@ function ActivitiesPage() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [showAll, setShowAll] = useState(false)
+  const [query, setQuery] = useState(getSavedQuery)
+  // Zurück aus einem Lauf: Dort geht es weiter, wo man ihn geöffnet hat.
+  const [opened] = useState(getOpened)
+  const searchId = useId()
+  const searchField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -43,23 +49,90 @@ function ActivitiesPage() {
     setAttempt((current) => current + 1)
   }
 
-  function replaceRun(changed: Activity) {
-    setState((current) =>
-      current.kind === 'ready'
-        ? {
-            ...current,
-            runs: current.runs.map((run) => (run.id === changed.id ? changed : run)),
-          }
-        : current,
-    )
+  useEffect(() => {
+    if (state.kind !== 'ready' || opened === null) return
+    const link = document.querySelector<HTMLElement>(`[data-activity="${opened}"]`)
+    link?.scrollIntoView({ block: 'center' })
+    link?.focus({ preventScroll: true })
+    forgetOpened()
+  }, [state.kind, opened])
+
+  const search = query.trim()
+  const found =
+    state.kind === 'ready' ? state.runs.filter((run) => matchesQuery(run, search)) : []
+  const weeks = state.kind === 'ready' ? groupByWeek(found, state.now) : []
+  // Beim Suchen und nach dem Öffnen eines älteren Laufs sollen alle Treffer dastehen.
+  const isOpenedHidden =
+    opened !== null && !firstWeeks(weeks).some((week) => week.runs.some((run) => run.id === opened))
+  const visibleWeeks = showAll || search || isOpenedHidden ? weeks : firstWeeks(weeks)
+
+  function changeQuery(value: string) {
+    setQuery(value)
+    saveQuery(value)
   }
 
-  const weeks = state.kind === 'ready' ? groupByWeek(state.runs, state.now) : []
-  const visibleWeeks = showAll ? weeks : firstWeeks(weeks)
+  const runs = state.kind === 'ready' ? state.runs : []
+  const hasRuns = runs.length > 0
 
   return (
     <>
-      <h1>Aktivitäten</h1>
+      <div className="activities-head">
+        <div>
+          <h1>Aktivitäten</h1>
+          {hasRuns && (
+            <p className="activities-summary">
+              {runs.length} {runs.length === 1 ? 'Lauf' : 'Läufe'},{' '}
+              {formatDistance(runs.reduce((sum, run) => sum + run.distance_m, 0))} seit dem{' '}
+              {formatLongDate(runs.at(-1)!.start_time)}
+            </p>
+          )}
+        </div>
+        {hasRuns && (
+          <div className="activity-search" role="search">
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="5.5" />
+              <path d="m13 13 4.5 4.5" />
+            </svg>
+            <input
+              ref={searchField}
+              id={searchId}
+              type="search"
+              value={query}
+              aria-label="Läufe durchsuchen"
+              placeholder="Name, Wochentag, Monat, Datum"
+              aria-describedby={`${searchId}-result`}
+              onChange={(event) => changeQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') changeQuery('')
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Suche leeren"
+                onClick={() => {
+                  changeQuery('')
+                  searchField.current?.focus()
+                }}
+              >
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {hasRuns && (
+        <p id={`${searchId}-result`} className="search-result" role="status">
+          {!search
+            ? ''
+            : found.length === 0
+              ? `Keine Läufe zu „${search}“ gefunden.`
+              : `${found.length} ${found.length === 1 ? 'Lauf' : 'Läufe'} zu „${search}“`}
+        </p>
+      )}
 
       {state.kind === 'loading' && (
         <p className="subtitle" role="status">
@@ -100,7 +173,7 @@ function ActivitiesPage() {
           </div>
           <ul>
             {week.runs.map((run) => (
-              <ActivityItem key={run.id} run={run} onRenamed={replaceRun} />
+              <ActivityItem key={run.id} run={run} search={search} />
             ))}
           </ul>
         </section>

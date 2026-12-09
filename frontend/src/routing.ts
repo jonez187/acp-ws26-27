@@ -18,6 +18,11 @@ export function hrefFor(route: Route, section?: string): string {
   return section ? `#/${route}/${section}` : `#/${route}`
 }
 
+/** Ein Lauf im Detail, z. B. #/aktivitaeten/12 (US-07). */
+export function activityHref(id: number): string {
+  return hrefFor('aktivitaeten', String(id))
+}
+
 export function navigateTo(route: Route): void {
   window.location.hash = hrefFor(route)
 }
@@ -44,4 +49,9 @@ function subscribe(onChange: () => void): () => void {
 /** Aktuelle Seite anhand der URL (z. B. /#/profil), ohne Router-Bibliothek. */
 export function useRoute(): Route {
   return useSyncExternalStore(subscribe, currentRoute)
+}
+
+/** Abschnitt aus der URL, neu bei jedem Wechsel, auch innerhalb einer Seite. */
+export function useSection(): string | undefined {
+  return useSyncExternalStore(subscribe, currentSection)
 }

@@ -36,10 +36,15 @@ def make_fit(
     pauses: list[tuple[int, int | None]] | None = None,
     with_position: bool = False,
     workout_name: str | None = None,
+    cadence: tuple[int, int] | None = None,
+    ascent_m: tuple[int, int] | None = None,
+    avg_cadence: tuple[int, int] | None = None,
 ) -> bytes:
     """Minimale FIT-Datei. Mehrere Sessions beginnen jeweils einen Tag später.
 
     Runde: (Beginn, Sekunden, Meter, Herzfrequenz). Pause: (Beginn, Ende oder None).
+    cadence: (Doppelschritte, Bruchteil in 1/128) je Punkt, avg_cadence ebenso für die
+    Session. ascent_m: (bergauf, bergab).
     """
     first = int((start - _FIT_EPOCH).total_seconds())
     body = _fit_message(0, 0, [(0, 0x00, "B", file_type)])
@@ -48,6 +53,8 @@ def make_fit(
         body += _fit_message(5, 26, [(8, 0x07, f"{len(text)}s", text)])
     for index, hr in enumerate(record_hrs):
         fields = [(253, 0x86, "I", first + index), (3, 0x02, "B", hr)]
+        if cadence is not None:
+            fields += [(4, 0x02, "B", cadence[0]), (53, 0x02, "B", cadence[1])]
         if with_position:
             lat = 47 + index * 3 / _METERS_PER_DEGREE
             fields += [
@@ -79,6 +86,10 @@ def make_fit(
         ]
         if sport is not None:
             fields.append((5, 0x00, "B", _FIT_SPORTS[sport]))
+        if ascent_m is not None:
+            fields += [(22, 0x84, "H", ascent_m[0]), (23, 0x84, "H", ascent_m[1])]
+        if avg_cadence is not None:
+            fields += [(18, 0x02, "B", avg_cadence[0]), (92, 0x02, "B", avg_cadence[1])]
         body += _fit_message(2, 18, fields)
 
     header = struct.pack("<BBHI4s", 14, 0x20, 2132, len(body), b".FIT")

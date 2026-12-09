@@ -1,4 +1,5 @@
 import { requestJson } from './client'
+import type { Intervals, RunKind } from './today'
 
 export type ImportStatus = 'imported' | 'imported_with_note' | 'skipped' | 'error'
 
@@ -83,4 +84,60 @@ export function renameActivity(id: number, title: string): Promise<Activity> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
   })
+}
+
+/** Ein Punkt der Verläufe. Was die Datei nicht enthält, ist null. */
+export type Sample = {
+  distance_m: number
+  /** Zeit seit dem Start ohne Pausen. */
+  moving_time_s: number
+  hr: number | null
+  /** null beim Gehen oder Stehen. */
+  pace_s_per_km: number | null
+  altitude_m: number | null
+  /** Schritte pro Minute. */
+  cadence_spm: number | null
+  /** Lage in der Strecke, siehe ActivityDetail.route_size. */
+  x: number | null
+  y: number | null
+}
+
+export type SegmentKind = 'warmup' | 'work' | 'rest' | 'cooldown' | 'lap'
+
+/** Ein Kilometer oder ein Abschnitt nach den Runden der Uhr. */
+export type Segment = {
+  distance_m: number
+  moving_time_s: number
+  pace_s_per_km: number
+  avg_hr: number | null
+  /** Höhe am Ende minus Höhe am Anfang. */
+  elevation_m: number | null
+  avg_cadence_spm: number | null
+  kind: SegmentKind | null
+}
+
+export type Pause = { distance_m: number; duration_s: number }
+
+export type ActivityDetail = {
+  activity: Activity
+  kind: RunKind
+  intervals: Intervals | null
+  samples: Sample[]
+  /** Breite und Höhe der Strecke, die längere Seite ist 100. null ohne GPS. */
+  route_size: [number, number] | null
+  splits: Segment[]
+  /** null, wenn die Runden der Uhr nichts anderes zeigen als die Splits. */
+  segments: Segment[] | null
+  pauses: Pause[]
+  max_hr: number | null
+  /** Schritte pro Minute. */
+  avg_cadence_spm: number | null
+  /** Von der Uhr, wenn sie es gemessen hat, sonst aus der Höhe der Messpunkte. */
+  elevation_gain_m: number | null
+  elevation_loss_m: number | null
+}
+
+/** Ein Lauf im Detail (US-07). Wirft auch, wenn es ihn nicht gibt. */
+export function fetchActivity(id: number, signal: AbortSignal): Promise<ActivityDetail> {
+  return requestJson<ActivityDetail>(`/api/activities/${id}`, { signal })
 }

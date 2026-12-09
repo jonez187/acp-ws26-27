@@ -1253,8 +1253,6 @@ fieldset.plain,
 
 .activity-title h3 {
   display: flex;
-  align-items: center;
-  gap: 4px;
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.2;
@@ -1274,25 +1272,49 @@ fieldset.plain,
   color: var(--muted);
 }
 
-.activity-title form {
+/* Name des Laufs mit Stift (US-07) */
+.activity-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.activity-name h1 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-name .edit-button {
+  margin: 0;
+}
+
+.activity-name-form {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 640px;
 }
 
-.activity-title form .error {
+.activity-name-form .error,
+.activity-name-form .hint {
   flex-basis: 100%;
+  margin: 0;
+}
+
+.activity-name-form .error {
   color: var(--error);
 }
 
-.activity-title input {
-  flex: 1 1 180px;
+.activity-name-form input {
+  flex: 1 1 220px;
   min-width: 0;
   min-height: 44px;
   padding: 0 12px;
   border: 2px solid var(--line-strong);
   border-radius: 12px;
+  font-size: 1.25rem;
   font-weight: 600;
   color: var(--text);
   background: var(--deep);
@@ -1336,6 +1358,662 @@ fieldset.plain,
 
 .figure strong {
   font-size: 1.35rem;
+}
+
+/* Kopf der Aktivitäten mit Suche (US-07) */
+
+.activities-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 32px;
+}
+
+.activities-summary {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.activity-search {
+  position: relative;
+  display: flex;
+  flex: 0 1 380px;
+  align-items: center;
+}
+
+.activity-search > svg {
+  position: absolute;
+  left: 18px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.activity-search input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 52px 0 50px;
+  border: 2px solid transparent;
+  border-radius: 26px;
+  color: var(--text);
+  background: var(--surface);
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.activity-search input::placeholder {
+  color: var(--muted);
+}
+
+/* Der Browser bringt ein eigenes Kreuz mit, wir zeigen unser größeres. */
+.activity-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.activity-search input:hover {
+  background: var(--raised);
+}
+
+.activity-search input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  background: var(--deep);
+}
+
+.activity-search:focus-within > svg {
+  stroke: var(--accent);
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  cursor: pointer;
+}
+
+.search-clear:hover {
+  background: var(--raised);
+}
+
+.search-clear svg {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.search-result {
+  min-height: 1.45em;
+  margin: 14px 0 0;
+  font-weight: 600;
+}
+
+.activity-link mark {
+  border-radius: 4px;
+  color: var(--deep);
+  background: var(--note);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-search input {
+    transition: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .activity-search {
+    flex-basis: 100%;
+  }
+}
+
+/* Die ganze Zeile führt zum Lauf, der Stift zum Umbenennen bleibt darüber bedienbar. */
+.activity {
+  position: relative;
+}
+
+.activity-link {
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.activity-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.activity:has(.activity-link:hover) .activity-link span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.activity:has(.activity-link:hover) .route-shape polyline {
+  stroke: var(--accent);
+}
+
+/* Lauf im Detail (US-07) */
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -12px 0 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--text);
+}
+
+.back-link svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.detail-head p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+/* Art des Laufs: Farbe nur am Punkt, der Text bleibt in Textfarbe. */
+.kind-tag {
+  --kind: var(--line-strong);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  border: 1px solid var(--kind);
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kind-tag::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--kind);
+}
+
+.kind-tag.hard {
+  --kind: var(--hard);
+}
+
+.kind-tag.easy {
+  --kind: var(--easy);
+}
+
+.kind-tag.long {
+  --kind: var(--long);
+}
+
+/* Kennzahlen wie auf einer Anzeigetafel, ohne Kästen. */
+.detail-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 18px 16px;
+  margin: 28px 0 32px;
+  padding-top: 18px;
+  border-top: 2px solid var(--line-strong);
+}
+
+.detail-figures dt {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.detail-figures dd {
+  margin: 2px 0 0;
+}
+
+.detail-value {
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.detail-unit {
+  color: var(--muted);
+}
+
+.detail-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.activity-detail .card {
+  margin-top: 20px;
+}
+
+.activity-detail .card h2 {
+  margin: 0;
+}
+
+.activity-detail .card-header {
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.detail-course-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2.2fr);
+  gap: 24px;
+  align-items: center;
+}
+
+/* Umschalter, z. B. Puls, Pace und Höhe */
+
+.toggle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--deep);
+}
+
+.toggle button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.toggle button:hover {
+  color: var(--text);
+}
+
+.toggle button[aria-pressed='true'] {
+  color: var(--deep);
+  background: var(--text);
+}
+
+.toggle button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toggle-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+/* Die Strecke groß, gefärbt wie der gewählte Verlauf. */
+
+.route-trace {
+  margin: 0;
+  padding: 14px 14px 10px;
+  border-radius: 18px;
+  background: var(--deep);
+}
+
+.route-trace svg {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  overflow: visible;
+}
+
+/* Breiten in Einheiten der Strecke (längere Seite 100), damit sie mitwächst. */
+.route-part {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transition: opacity 0.15s;
+}
+
+.route-part.is-faded {
+  opacity: 0.25;
+}
+
+.route-reveal {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: route-draw 1.6s cubic-bezier(0.35, 0.1, 0.25, 1) both;
+}
+
+.route-start,
+.route-finish,
+.route-cursor {
+  stroke: var(--deep);
+  stroke-width: 1.2;
+}
+
+.route-start {
+  fill: var(--text);
+}
+
+.route-finish {
+  fill: var(--deep);
+  stroke: var(--text);
+  animation: route-finish 0.3s ease-out 1.4s both;
+}
+
+.route-cursor {
+  stroke: var(--text);
+  stroke-width: 1.4;
+}
+
+.route-trace figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.route-trace figcaption > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-key {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.route-key.start {
+  background: var(--text);
+}
+
+.route-key.finish {
+  border: 2px solid var(--text);
+}
+
+.route-trace .route-scale {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-scale-bar {
+  width: 56px;
+  height: 8px;
+  border-radius: 4px;
+}
+
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes route-finish {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-reveal,
+  .route-finish,
+  .route-part {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Verlauf über die Strecke */
+
+.metric-chart {
+  position: relative;
+  min-width: 0;
+  border-radius: 8px;
+  /* Waagerecht wischen fährt den Lauf ab, senkrecht scrollt die Seite. */
+  touch-action: pan-y;
+}
+
+.metric-chart svg {
+  display: block;
+}
+
+.metric-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.metric-area {
+  opacity: 0.14;
+}
+
+.metric-grid line {
+  stroke: var(--line);
+}
+
+.metric-grid text,
+.metric-axis {
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.metric-pause {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 4;
+}
+
+.metric-range {
+  fill: var(--raised);
+}
+
+.metric-cursor line {
+  stroke: var(--text);
+  stroke-width: 1;
+}
+
+.metric-cursor circle {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.metric-tooltip {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  white-space: nowrap;
+  background: var(--deep);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.metric-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.metric-tooltip-value strong {
+  font-family: var(--display);
+  font-size: 1.2rem;
+}
+
+.metric-tooltip-where {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.metric-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0 48px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.metric-note line {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+/* Splits und Abschnitte */
+
+.splits-scroll {
+  overflow-x: auto;
+}
+
+.splits {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.splits th,
+.splits td {
+  padding: 10px 16px 10px 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.splits thead th {
+  padding-top: 0;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.splits tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.splits tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.splits tbody tr:hover {
+  background: rgb(255 255 255 / 4%);
+}
+
+.splits tbody th {
+  font-weight: 600;
+}
+
+.pace-head,
+.pace-cell {
+  width: 40%;
+}
+
+.pace-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pace-value {
+  min-width: 4.6em;
+}
+
+.pace-track {
+  flex: 1 1 auto;
+  max-width: 220px;
+}
+
+.pace-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bar);
+}
+
+@media (max-width: 760px) {
+  .detail-course-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .route-trace svg {
+    max-height: 260px;
+  }
+}
+
+@media (max-width: 30rem) {
+  .detail-value {
+    font-size: 1.6rem;
+  }
+
+  .pace-track,
+  .splits .col-optional {
+    display: none;
+  }
+
+  .splits {
+    font-size: 0.9rem;
+  }
+
+  .splits th,
+  .splits td {
+    padding-right: 10px;
+  }
+
+  /* Vier Verläufe passen nur ohne Farbpunkt nebeneinander. Die Farbe zeigt das Diagramm. */
+  .detail-course .toggle {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .detail-course .toggle button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 0.9rem;
+  }
+
+  .detail-course .toggle-swatch {
+    display: none;
+  }
 }
 
 /* Import */

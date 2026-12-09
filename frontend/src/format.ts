@@ -109,3 +109,13 @@ export function formatWeekRange(start: string): string {
   const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
   return `${dayMonthFormat.format(monday)} – ${dayMonthFormat.format(sunday)}`
 }
+
+const preciseKilometerFormat = new Intl.NumberFormat('de-DE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** 8204 → "8,20", ohne Einheit */
+export function formatKilometers(meters: number): string {
+  return preciseKilometerFormat.format(meters / 1000)
+}

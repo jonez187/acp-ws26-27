@@ -73,7 +73,15 @@ def parse_gpx(content: bytes) -> list[ParsedActivity]:
 def _gpx_details(summary: TrackSummary) -> ActivityDetails:
     return ActivityDetails(
         points=[
-            SamplePoint(seconds, point.lat, point.lon, point.hr, point.altitude_m, distance)
+            SamplePoint(
+                seconds,
+                point.lat,
+                point.lon,
+                point.hr,
+                point.altitude_m,
+                distance,
+                point.cadence_spm,
+            )
             for point, seconds, distance in zip(
                 summary.points, summary.seconds, summary.distances_m
             )
@@ -151,6 +159,7 @@ def _tcx_details(
                 hr=positive(_text(heart_rate, "Value")) if heart_rate is not None else None,
                 altitude_m=finite(_text(element, "AltitudeMeters")),
                 distance_m=finite(_text(element, "DistanceMeters")),
+                cadence_spm=_cadence(element, "RunCadence"),
             )
         )
     return ActivityDetails(
@@ -219,8 +228,16 @@ def _gpx_point(element: Element, starts_segment: bool) -> TrackPoint | None:
         *coordinates,
         hr=positive(heart_rate.text) if heart_rate is not None else None,
         altitude_m=finite(_text(element, "ele")),
+        cadence_spm=_cadence(element, "cad"),
         starts_segment=starts_segment,
     )
+
+
+def _cadence(element: Element, name: str) -> float | None:
+    """Schritte pro Minute. Garmin und andere speichern in Erweiterungen nur einen Fuß."""
+    value = next(_descendants(element, name), None)
+    strides = positive(value.text) if value is not None else None
+    return strides * 2 if strides is not None else None
 
 
 def _coordinates(lat: str | None, lon: str | None) -> tuple[float, float] | None:
