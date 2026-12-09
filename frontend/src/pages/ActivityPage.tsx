@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react'
+import { rememberOpened } from '../activityList'
+import { fetchActivity, type Activity, type ActivityDetail } from '../api/activities'
+import { HttpError } from '../api/client'
+import type { Intervals } from '../api/today'
+import ActivityName from '../components/ActivityName'
+import MetricChart from '../components/MetricChart'
+import RouteTrace from '../components/RouteTrace'
+import SplitsTable from '../components/SplitsTable'
+import Toggle from '../components/Toggle'
+import { formatDuration, formatKilometers, formatNumber, formatWeekdayTime } from '../format'
+import { availableMetrics, METRICS, type Metric } from '../metrics'
+import { hrefFor } from '../routing'
+import { RUN_KINDS } from '../sessions'
+
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'missing' }
+  | { kind: 'error' }
+  | { kind: 'ready'; detail: ActivityDetail }
+
+/** 4 × 240 s → "4 × 4 min" */
+function intervalsText({ count, work_s: work }: Intervals): string {
+  const span = work < 120 ? `${work} s` : `${formatNumber(work / 60)} min`
+  return `${count} × ${span}`
+}
+
+/** Ein Lauf im Detail (US-07), unter #/aktivitaeten/<id>. */
+function ActivityPage({ id }: { id: number }) {
+  const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    rememberOpened(id)
+  }, [id])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchActivity(id, controller.signal)
+      .then((detail) => setState({ kind: 'ready', detail }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setState({ kind: error instanceof HttpError && error.status === 404 ? 'missing' : 'error' })
+      })
+    return () => controller.abort()
+  }, [id, attempt])
+
+  return (
+    <>
+      <a className="back-link" href={hrefFor('aktivitaeten')}>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path d="M10 3 5 8l5 5" />
+        </svg>
+        Alle Aktivitäten
+      </a>
+
+      {state.kind === 'loading' && (
+        <p className="subtitle" role="status">
+          Der Lauf wird geladen …
+        </p>
+      )}
+      {state.kind === 'missing' && (
+        <section className="card empty-state">
+          <h1>Diesen Lauf gibt es nicht</h1>
+          <p>Vielleicht wurde er gelöscht. In den Aktivitäten stehen alle deine Läufe.</p>
+        </section>
+      )}
+      {state.kind === 'error' && (
+        <div role="alert">
+          <p className="error">Der Lauf konnte nicht geladen werden. Läuft das Backend?</p>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              setState({ kind: 'loading' })
+              setAttempt((current) => current + 1)
+            }}
+          >
+            Erneut versuchen
+          </button>
+        </div>
+      )}
+      {state.kind === 'ready' && (
+        <Detail
+          detail={state.detail}
+          onRenamed={(activity) =>
+            setState({ kind: 'ready', detail: { ...state.detail, activity } })
+          }
+        />
+      )}
+    </>
+  )
+}
+
+type DetailProps = {
+  detail: ActivityDetail
+  onRenamed: (activity: Activity) => void
+}
+
+function Detail({ detail, onRenamed }: DetailProps) {
+  const { activity, samples } = detail
+  const metrics = availableMetrics(samples)
+  const [metric, setMetric] = useState<Metric | undefined>(metrics[0])
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const pauseSeconds = activity.elapsed_time_s - activity.moving_time_s
+
+  const figures: { label: string; value: string; unit?: string; note?: string }[] = [
+    { label: 'Distanz', value: formatKilometers(activity.distance_m), unit: 'km' },
+    { label: 'Zeit', value: formatDuration(activity.moving_time_s), note: 'ohne Pausen' },
+    { label: 'Pace', value: formatDuration(activity.avg_pace_s_per_km), unit: '/km' },
+  ]
+  if (activity.avg_hr !== null) {
+    figures.push({ label: 'Ø Puls', value: String(activity.avg_hr), unit: 'bpm' })
+  }
+  if (detail.max_hr !== null) {
+    figures.push({ label: 'Max. Puls', value: String(detail.max_hr), unit: 'bpm' })
+  }
+  if (detail.avg_cadence_spm !== null) {
+    figures.push({
+      label: 'Ø Kadenz',
+      value: String(detail.avg_cadence_spm),
+      unit: 'spm',
+      note: 'Schritte pro Minute',
+    })
+  }
+  if (detail.elevation_gain_m !== null && detail.elevation_loss_m !== null) {
+    figures.push({
+      label: 'Höhenmeter',
+      value: String(detail.elevation_gain_m),
+      unit: 'm',
+      note: `bergauf, ${detail.elevation_loss_m} m bergab`,
+    })
+  }
+  if (pauseSeconds >= 1) {
+    const count = detail.pauses.length
+    const pauses = count === 0 ? '' : count === 1 ? 'eine Pause, ' : `${count} Pausen, `
+    figures.push({
+      label: 'Pausen',
+      value: formatDuration(pauseSeconds),
+      unit: 'min',
+      note: `${pauses}insgesamt ${formatDuration(activity.elapsed_time_s)}`,
+    })
+  }
+
+  return (
+    <article className="activity-detail" aria-labelledby="activity-heading">
+      <header className="detail-head">
+        <ActivityName activity={activity} headingId="activity-heading" onRenamed={onRenamed} />
+        <p>
+          {formatWeekdayTime(activity.start_time)}
+          {/* "unklar" hieße nur, dass die Daten nicht reichen. Das hilft hier nicht weiter. */}
+          {detail.kind !== 'unknown' && (
+            <span className={`kind-tag ${detail.kind}`}>
+              {RUN_KINDS[detail.kind]}
+              {detail.intervals && `, ${intervalsText(detail.intervals)}`}
+            </span>
+          )}
+        </p>
+      </header>
+
+      <dl className="detail-figures">
+        {figures.map((figure) => (
+          <div key={figure.label}>
+            <dt>{figure.label}</dt>
+            <dd>
+              <span className="detail-value">{figure.value}</span>
+              {figure.unit && <span className="detail-unit"> {figure.unit}</span>}
+              {figure.note && <span className="detail-note">{figure.note}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {(detail.route_size || metric) && (
+        <section className="card detail-course" aria-labelledby="course-heading">
+          <div className="card-header">
+            <h2 id="course-heading">{detail.route_size ? 'Strecke und Verlauf' : 'Verlauf'}</h2>
+            {metric && metrics.length > 1 && (
+              <Toggle
+                label="Verlauf"
+                value={metric}
+                onChange={setMetric}
+                options={metrics.map((value) => ({
+                  value,
+                  label: METRICS[value].label,
+                  swatch: `linear-gradient(135deg, ${METRICS[value].scale.join(', ')})`,
+                }))}
+              />
+            )}
+          </div>
+          <div className={detail.route_size ? 'detail-course-body' : undefined}>
+            {detail.route_size && (
+              <RouteTrace
+                samples={samples}
+                size={detail.route_size}
+                metric={metric}
+                cursor={cursor}
+                highlight={range}
+              />
+            )}
+            {metric && (
+              <MetricChart
+                samples={samples}
+                pauses={detail.pauses}
+                metric={metric}
+                cursor={cursor}
+                highlight={range}
+                onCursor={setCursor}
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {detail.splits.length > 0 && (
+        <SplitsTable splits={detail.splits} segments={detail.segments} onRange={setRange} />
+      )}
+
+      {samples.length === 0 && (
+        <p className="hint">
+          Zu diesem Lauf sind keine Messpunkte gespeichert. Strecke, Verlauf und Splits gibt es
+          deshalb nicht.
+        </p>
+      )}
+    </article>
+  )
+}
+
+export default ActivityPage

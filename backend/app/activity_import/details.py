@@ -19,6 +19,8 @@ class SamplePoint:
     hr: float | None = None
     altitude_m: float | None = None
     distance_m: float | None = None
+    # Schritte pro Minute mit beiden Füßen. Uhren speichern meist nur einen Fuß.
+    cadence_spm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -37,6 +39,11 @@ class ActivityDetails:
     laps: list[Lap] = field(default_factory=list)
     # Beginn und Ende in Sekunden seit dem Start.
     pauses: list[tuple[float, float]] = field(default_factory=list)
+    # Höhenmeter bergauf und bergab, wie die Uhr sie gemessen hat (meist barometrisch).
+    ascent_m: float | None = None
+    descent_m: float | None = None
+    # Ø Kadenz, wie die Uhr sie anzeigt.
+    avg_cadence_spm: float | None = None
 
     def to_json(self) -> dict[str, Any]:
         """Spaltenweise, weil sich gleichartige Werte deutlich besser komprimieren lassen."""
@@ -48,6 +55,7 @@ class ActivityDetails:
             "hr": [_rounded(point.hr, 0) for point in self.points],
             "altitude_m": [_rounded(point.altitude_m, 1) for point in self.points],
             "distance_m": [_rounded(point.distance_m, 1) for point in self.points],
+            "cadence_spm": [_rounded(point.cadence_spm, 0) for point in self.points],
             "laps": [
                 {
                     "start_s": _rounded(lap.start_s, 1),
@@ -58,6 +66,9 @@ class ActivityDetails:
                 for lap in self.laps
             ],
             "pauses": [[_rounded(begin, 1), _rounded(end, 1)] for begin, end in self.pauses],
+            "ascent_m": _rounded(self.ascent_m, 0),
+            "descent_m": _rounded(self.descent_m, 0),
+            "avg_cadence_spm": _rounded(self.avg_cadence_spm, 0),
         }
 
 

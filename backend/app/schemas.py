@@ -56,6 +56,63 @@ class ActivityData(BaseModel):
     route: list[tuple[float, float]] | None
 
 
+class SampleData(BaseModel):
+    """Ein Punkt der Verläufe, siehe app/activity_detail.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    distance_m: float
+    moving_time_s: float
+    hr: float | None
+    pace_s_per_km: float | None
+    altitude_m: float | None
+    cadence_spm: float | None
+    # Lage in der Strecke, ohne Koordinaten.
+    x: float | None
+    y: float | None
+
+
+class SegmentData(BaseModel):
+    """Ein Kilometer oder ein Abschnitt nach den Runden der Uhr."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    distance_m: float
+    moving_time_s: float
+    pace_s_per_km: float
+    avg_hr: float | None
+    elevation_m: float | None
+    avg_cadence_spm: float | None
+    kind: Literal["warmup", "work", "rest", "cooldown", "lap"] | None
+
+
+class PauseData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    distance_m: float
+    duration_s: float
+
+
+class ActivityDetailData(BaseModel):
+    """Ein Lauf im Detail (US-07). Fehlt etwas in den Messpunkten, ist es None oder leer."""
+
+    activity: ActivityData
+    kind: RunKind
+    intervals: "IntervalsData | None"
+    samples: list[SampleData]
+    # Breite und Höhe der Strecke, deren längere Seite 100 ist.
+    route_size: tuple[float, float] | None
+    splits: list[SegmentData]
+    # None, wenn die Runden der Uhr nichts anderes zeigen als die Splits.
+    segments: list[SegmentData] | None
+    pauses: list[PauseData]
+    max_hr: int | None
+    # Schritte pro Minute.
+    avg_cadence_spm: int | None
+    elevation_gain_m: float | None
+    elevation_loss_m: float | None
+
+
 class ActivityUpdate(BaseModel):
     # Leer: zurück zum Namen aus der Datei.
     title: Annotated[str, Field(max_length=MAX_NAME_LENGTH)]

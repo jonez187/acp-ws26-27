@@ -26,11 +26,7 @@ class _Block:
 
 def find_intervals(laps: list[dict[str, Any]]) -> dict[str, int] | None:
     """Anzahl und Dauer der schnellen Abschnitte und der Pausen, sonst None."""
-    used = [
-        lap
-        for lap in laps
-        if lap["moving_time_s"] >= MIN_LAP_S and lap["distance_m"] >= MIN_LAP_M
-    ]
+    used = [lap for lap in laps if _is_used(lap)]
     limit = _pace_limit(used)
     if limit is None:
         return None
@@ -53,6 +49,34 @@ def find_intervals(laps: list[dict[str, Any]]) -> dict[str, int] | None:
         "work_s": _rounded(median(work)),
         "rest_s": _rounded(median(rest)),
     }
+
+
+def group_laps(laps: list[dict[str, Any]]) -> list[tuple[bool, list[dict[str, Any]]]] | None:
+    """Runden als schnelle Abschnitte und Pausen dazwischen, für die Anzeige (US-07).
+
+    Je Abschnitt: ob er schnell war und seine Runden. None, wenn keine Intervalle zu
+    erkennen sind. Sehr kurze Runden zählen zum Abschnitt davor, damit keine Zeit fehlt.
+    """
+    if find_intervals(laps) is None:
+        return None
+    limit = _pace_limit([lap for lap in laps if _is_used(lap)])
+    assert limit is not None
+    groups: list[tuple[bool, list[dict[str, Any]]]] = []
+    for lap in laps:
+        if _is_used(lap):
+            is_fast = lap["moving_time_s"] / lap["distance_m"] < limit
+        else:
+            # Ganz am Anfang wird noch eingelaufen.
+            is_fast = groups[-1][0] if groups else False
+        if groups and groups[-1][0] == is_fast:
+            groups[-1][1].append(lap)
+        else:
+            groups.append((is_fast, [lap]))
+    return groups
+
+
+def _is_used(lap: dict[str, Any]) -> bool:
+    return lap["moving_time_s"] >= MIN_LAP_S and lap["distance_m"] >= MIN_LAP_M
 
 
 def _pace(laps: list[dict[str, Any]]) -> float:

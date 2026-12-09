@@ -1,5 +1,6 @@
-"""Endpunkte für Laufaktivitäten (US-02, US-03)."""
+"""Endpunkte für Laufaktivitäten (US-02, US-03, US-07)."""
 
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -7,11 +8,19 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity_detail import build_detail
 from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
+from app.coach.training import History, Intervals, classify_runs
 from app.database import SessionDep
-from app.models import Activity
-from app.schemas import ActivityData, ActivityUpdate, ImportResult
+from app.models import PROFILE_ID, Activity, ActivityDetailsRecord, PlannedWorkout, Profile
+from app.schemas import (
+    ActivityData,
+    ActivityDetailData,
+    ActivityUpdate,
+    ImportResult,
+    IntervalsData,
+)
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
 
@@ -51,6 +60,43 @@ def read_activities(session: SessionDep) -> list[ActivityData]:
     """Alle gespeicherten Läufe, die neuesten zuerst."""
     activities = session.scalars(select(Activity).order_by(Activity.start_time.desc()))
     return [ActivityData.model_validate(activity) for activity in activities]
+
+
+@router.get("/{activity_id}")
+def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
+    """Ein Lauf mit Verläufen, Splits und Abschnitten (US-07)."""
+    activity = session.get(Activity, activity_id)
+    if activity is None:
+        raise HTTPException(404, "Diesen Lauf gibt es nicht.")
+    record = session.get(ActivityDetailsRecord, activity_id)
+    detail = build_detail(record.data if record else None)
+
+    # Eingeordnet wie auf "Heute", vom Tag danach aus gesehen.
+    profile = session.get(Profile, PROFILE_ID)
+    planned = {
+        stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
+        for stored in session.scalars(select(PlannedWorkout))
+    }
+    runs = classify_runs(
+        session.scalars(select(Activity)).all(), profile.max_hr if profile else None, None, planned
+    )
+    run = next(run for run in runs if run.id == activity_id)
+    earlier = [other for other in runs if other.day <= run.day]
+    history = History(run.day + timedelta(days=1), earlier)
+    return ActivityDetailData(
+        activity=ActivityData.model_validate(activity),
+        kind=history.kind(run),
+        intervals=IntervalsData.model_validate(run.intervals) if run.intervals else None,
+        samples=detail.samples,
+        route_size=detail.route_size,
+        splits=detail.splits,
+        segments=detail.segments,
+        pauses=detail.pauses,
+        max_hr=detail.max_hr,
+        avg_cadence_spm=detail.avg_cadence_spm,
+        elevation_gain_m=detail.elevation_gain_m,
+        elevation_loss_m=detail.elevation_loss_m,
+    )
 
 
 @router.patch("/{activity_id}")

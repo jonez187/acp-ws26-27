@@ -1,16 +1,16 @@
 import type { Activity } from '../api/activities'
 import type { RunKind } from '../api/today'
 import { formatDistance, formatDurationShort, formatPace, formatWeekdayTime } from '../format'
-import { hrefFor } from '../routing'
+import { activityHref } from '../routing'
 import { RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 import Figure from './Figure'
 import RouteShape from './RouteShape'
 
-/** Der letzte Lauf, verlinkt zu den Aktivitäten. */
+/** Der letzte Lauf, verlinkt zum Lauf im Detail (US-07). */
 function LastRun({ activity, kind }: { activity: Activity; kind: RunKind }) {
   return (
-    <a className="last-run" href={hrefFor('aktivitaeten')}>
+    <a className="last-run" href={activityHref(activity.id)}>
       <RouteShape route={activity.route} />
       <span className="activity-body">
         <span className="activity-title">
