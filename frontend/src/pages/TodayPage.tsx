@@ -2,16 +2,20 @@ import { useEffect, useState } from 'react'
 import {
   decideProposal,
   fetchToday,
+  saveFeedback,
   saveNote,
   saveReaction,
+  type FeedbackRating,
   type NoteOutcome,
   type ProposalChoice,
   type Reaction,
+  type TextSource,
   type Today,
   type TodayContent,
 } from '../api/today'
 import LastRun from '../components/LastRun'
 import ProposalCard from '../components/ProposalCard'
+import RecommendationFeedback from '../components/RecommendationFeedback'
 import SessionCard from '../components/SessionCard'
 import WeekStrip from '../components/WeekStrip'
 import { formatDistance, formatLongDay } from '../format'
@@ -24,14 +28,19 @@ type ContentProps = {
   onDecide: (choice: ProposalChoice | null) => Promise<void>
   onReact: (reaction: Reaction | null) => Promise<void>
   onNote: (text: string | null) => Promise<NoteOutcome>
+  onRate: (rating: FeedbackRating, comment: string | null, source: TextSource) => Promise<void>
 }
 
-function Content({ content, onDecide, onReact, onNote }: ContentProps) {
+function Content({ content, onDecide, onReact, onNote, onRate }: ContentProps) {
   const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
   const lastActivity = activities.find((activity) => activity.id === lastRun.id)
   const dayLabel = content.day === content.today ? 'Heute' : 'Morgen'
+  // Welche Begründung zu dieser Empfehlung zu sehen war, für das Feedback.
+  const [seen, setSeen] = useState<{ key: string; source: 'ai' | 'rules' } | null>(null)
+  const key = content.recommendation_key
+  const textSource: TextSource = seen?.key === key ? seen.source : null
 
   return (
     <>
@@ -57,6 +66,13 @@ function Content({ content, onDecide, onReact, onNote }: ContentProps) {
         onReact={onReact}
         note={content.note}
         onNote={onNote}
+        onTextShown={(source) => setSeen({ key, source })}
+      />
+
+      <RecommendationFeedback
+        key={content.day}
+        feedback={content.feedback}
+        onSend={(rating, comment) => onRate(rating, comment, textSource)}
       />
 
       <section className="today-section" aria-labelledby="week-heading">
@@ -127,6 +143,16 @@ function TodayPage() {
           const { result, today } = await saveNote(content.day, text)
           setState({ kind: 'ready', today })
           return result
+        }}
+        onRate={async (rating, comment, source) => {
+          const key = content.recommendation_key
+          const feedback = await saveFeedback(content.day, key, rating, comment, source)
+          setState((current) => {
+            const shown = current.kind === 'ready' ? current.today.content : null
+            // Inzwischen kann ein anderer Tag zu sehen sein.
+            if (shown?.day !== content.day) return current
+            return { kind: 'ready', today: { missing: null, content: { ...shown, feedback } } }
+          })
         }}
       />
     )

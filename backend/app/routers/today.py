@@ -1,6 +1,8 @@
-"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17, US-10, US-15)."""
+"""Endpunkte für die Seite "Heute" mit der Empfehlung (US-09, US-16, US-08, US-17, US-10, US-15,
+US-11)."""
 
 import hashlib
+import json
 import logging
 import threading
 from datetime import date, datetime
@@ -21,6 +23,7 @@ from app.models import (
     Activity,
     AiExplanation,
     DayChoice,
+    DayFeedback,
     DayNote,
     DayReaction,
     PlannedWorkout,
@@ -31,6 +34,8 @@ from app.routers.dashboard import get_now
 from app.schemas import (
     ActivityData,
     ExplanationData,
+    FeedbackData,
+    FeedbackRequest,
     NoteRequest,
     NoteResult,
     ProposalDecision,
@@ -172,11 +177,12 @@ def save_note(
     except Exception as error:
         logger.warning("Keine Wahl der KI: %s", describe_error(error))
         return NoteResult(result="error", today=_remember_plan(session, now, request.day))
-    parsed = note_ai.parse(answer, len(options), lines)
-    if parsed is None:
-        logger.warning("Unbrauchbare Wahl der KI: %s", answer[:300])
+    try:
+        chosen, reason = note_ai.parse(answer, len(options), lines)
+    except note_ai.UnusableAnswer as error:
+        # Nur der Grund, siehe UnusableAnswer.
+        logger.warning("Unbrauchbare Wahl der KI: %s", error)
         return NoteResult(result="invalid", today=_remember_plan(session, now, request.day))
-    chosen, reason = parsed
     session.add(
         DayNote(
             day=request.day,
@@ -191,6 +197,55 @@ def save_note(
     )
     session.commit()
     return NoteResult(result="chosen", today=_remember_plan(session, now, request.day))
+
+
+@router.post("/feedback", status_code=201)
+def rate(request: FeedbackRequest, session: SessionDep, now: NowDep) -> FeedbackData:
+    """Speichert, ob die Empfehlung geholfen hat (US-11). Einmal pro Tag.
+
+    Mit der Empfehlung, die beim Absenden zu sehen war. Spätere Änderungen am selben Tag
+    ändern daran nichts.
+    """
+    loaded = _load(session, now)
+    today = loaded[1] if loaded else None
+    if today is None or today.day != request.day or _key(today) != request.key:
+        raise HTTPException(409, OUTDATED)
+    if session.get(DayFeedback, today.day):
+        raise HTTPException(409, "Zu diesem Tag gibt es schon ein Feedback.")
+    recommendation = today.recommendation
+    stored = DayFeedback(
+        day=today.day,
+        rating=request.rating,
+        comment=(request.comment or "").strip() or None,
+        rule=recommendation.rule,
+        session=choices.session_to_json(recommendation.session),
+        adjustment=_adjustment(today),
+        with_note=today.note is not None,
+        text_source=request.text_source,
+        created_at=now,
+    )
+    session.add(stored)
+    session.commit()
+    return FeedbackData.model_validate(stored)
+
+
+def _adjustment(today: Today) -> str | None:
+    """Nur was die Empfehlung ändert. "Passt" bestätigt sie bloß."""
+    return today.reaction if today.reaction != "fits" else None
+
+
+def _key(today: Today) -> str:
+    """Kennt eine Empfehlung. Damit lässt sich prüfen, ob das Feedback zu der Empfehlung
+    passt, die gerade gilt."""
+    recommendation = today.recommendation
+    described = {
+        "day": today.day.isoformat(),
+        "rule": recommendation.rule,
+        "session": choices.session_to_json(recommendation.session),
+        "adjustment": _adjustment(today),
+        "with_note": today.note is not None,
+    }
+    return hashlib.sha256(json.dumps(described, sort_keys=True).encode()).hexdigest()
 
 
 def _remember_plan(session: Session, now: datetime, day: date) -> TodayData:
@@ -293,10 +348,13 @@ def _today(session: Session, now: datetime) -> TodayData:
         return TodayData(missing="runs")
 
     shown = {run.id for run in (*today.used_runs, today.last_run)}
+    feedback = session.get(DayFeedback, today.day)
     return TodayData(
         content=TodayContent(
             **vars(today),
             proposal=today.recommendation.proposal,
+            recommendation_key=_key(today),
+            feedback=FeedbackData.model_validate(feedback) if feedback else None,
             # Namen und Streckenform für die Anzeige, ohne dass die Regeln sie kennen.
             activities=[ActivityData.model_validate(activities[id]) for id in sorted(shown)],
         )

@@ -170,6 +170,29 @@ class DayNote(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
+class DayFeedback(Base):
+    """Ob die Empfehlung eines Tages geholfen hat (US-11). Einmal pro Tag, nicht änderbar.
+
+    Gespeichert wird die Empfehlung, die beim Absenden zu sehen war. Der Text eines
+    Hinweises zum Tag wird nicht gespeichert, nur ob es einen gab.
+    """
+
+    __tablename__ = "day_feedback"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    # helpful oder not_helpful.
+    rating: Mapped[str]
+    comment: Mapped[str | None]
+    rule: Mapped[str]
+    # Einheit wie in app/coach/choices.py.
+    session: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # less_time oder unwell. "Passt" ändert die Empfehlung nicht und zählt nicht.
+    adjustment: Mapped[str | None]
+    with_note: Mapped[bool]
+    # Welche Begründung zu sehen war: ai oder rules. None: Die Begründung war zu.
+    text_source: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+
 
 class ActivityDetailsRecord(Base):
     """Messpunkte, Runden und Pausen eines Laufs, siehe app/activity_import/details.py.

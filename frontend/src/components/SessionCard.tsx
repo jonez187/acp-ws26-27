@@ -20,6 +20,8 @@ type Props = {
   onReact: (reaction: Reaction | null) => Promise<void>
   note: Note | null
   onNote: (text: string | null) => Promise<NoteOutcome>
+  /** Welche Begründung zu sehen ist, sobald sie aufgeklappt und geladen ist. */
+  onTextShown: (source: 'ai' | 'rules') => void
 }
 
 /** "in deinem Rhythmus ein harter Tag" → "In deinem Rhythmus ein harter Tag" */
@@ -35,7 +37,7 @@ function runMinutes(minutes: number): string {
 /** Die empfohlene Einheit mit Ablauf und Begründung. Die Farbe zeigt die Art. */
 function SessionCard(props: Props) {
   const { recommendation, usedRuns, activities, dayLabel, reaction, canShorten, onReact } = props
-  const { note, onNote } = props
+  const { note, onNote, onTextShown } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
   // Die KI wird erst gefragt, wenn jemand die Begründung sehen will.
@@ -101,7 +103,14 @@ function SessionCard(props: Props) {
         }}
       />
 
-      <details ref={details} onToggle={(event) => setIsOpen(event.currentTarget.open)}>
+      <details
+        ref={details}
+        onToggle={(event) => {
+          const open = event.currentTarget.open
+          setIsOpen(open)
+          if (open && note) onTextShown('ai')
+        }}
+      >
         <summary>Warum gerade das?</summary>
         <div className="why">
           {/* Mit Hinweis begründet die KI ihre Wahl, sonst erklärt sie die Empfehlung. */}
@@ -110,7 +119,12 @@ function SessionCard(props: Props) {
               <p className="ai-text">{note.reason}</p>
             </AiPanel>
           ) : (
-            isOpen && <AiExplanation key={JSON.stringify([dayLabel, recommendation])} />
+            isOpen && (
+              <AiExplanation
+                key={JSON.stringify([dayLabel, recommendation])}
+                onShown={onTextShown}
+              />
+            )
           )}
           <div className="why-rules">
             <div>

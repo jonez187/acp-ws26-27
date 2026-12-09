@@ -227,6 +227,31 @@ class NoteData(BaseModel):
     complaint: bool
 
 
+FeedbackRating = Literal["helpful", "not_helpful"]
+MAX_FEEDBACK_LENGTH = 500
+
+
+class FeedbackData(BaseModel):
+    """Feedback zur Empfehlung des Tages (US-11)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    rating: FeedbackRating
+    comment: str | None
+
+
+class FeedbackRequest(BaseModel):
+    day: date
+    # recommendation_key aus TodayContent: die Empfehlung, die zu sehen war. Hat sie sich
+    # inzwischen geändert, wird nichts gespeichert.
+    key: str
+    rating: FeedbackRating
+    # null oder leer: ohne Text.
+    comment: Annotated[str, Field(max_length=MAX_FEEDBACK_LENGTH)] | None = None
+    # Welche Begründung zu sehen war. null: Sie war nicht aufgeklappt.
+    text_source: Literal["ai", "rules"] | None = None
+
+
 class ReactionDecision(BaseModel):
     day: date
     # null: Rückmeldung zurücknehmen.
@@ -265,6 +290,10 @@ class TodayContent(BaseModel):
     can_shorten: bool
     # Hinweis zum Tag, nach dem die KI gewählt hat (US-15).
     note: NoteData | None
+    # Kennt die Empfehlung, die zu sehen ist. Für das Feedback (US-11).
+    recommendation_key: str
+    # Feedback zu diesem Tag, null ohne.
+    feedback: FeedbackData | None
     used_runs: list[RunSummaryData]
     week: list[WeekDayData]
     last_run: RunSummaryData
