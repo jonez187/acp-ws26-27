@@ -91,20 +91,28 @@ def _weekdays_line(today: date, day: date) -> str:
     )
 
 
-def parse(answer: str, option_count: int, sent: Collection[str]) -> tuple[int, str] | None:
-    """Index der gewählten Möglichkeit und Begründung. None, wenn die Antwort nicht passt."""
+class UnusableAnswer(ValueError):
+    """Die Antwort passt nicht. Die Meldung nennt nur den Grund, nie den Inhalt, denn die
+    Antwort kann den Hinweis wiedergeben, also auch Angaben zur Gesundheit."""
+
+
+def parse(answer: str, option_count: int, sent: Collection[str]) -> tuple[int, str]:
+    """Index der gewählten Möglichkeit und Begründung. UnusableAnswer, wenn sie nicht passt."""
     try:
         data = json.loads(answer)
     except ValueError:
-        return None
+        raise UnusableAnswer("kein JSON") from None
     if not isinstance(data, dict):
-        return None
+        raise UnusableAnswer("kein JSON-Objekt")
     choice, reason = data.get("wahl"), data.get("begruendung")
     # bool ist in Python auch ein int.
     if not isinstance(choice, int) or isinstance(choice, bool):
-        return None
+        raise UnusableAnswer("Wahl fehlt oder ist keine ganze Zahl")
     if not 1 <= choice <= option_count:
-        return None
-    if not isinstance(reason, str) or not explanation.is_usable(reason, sent):
-        return None
+        raise UnusableAnswer(f"Wahl {choice} nicht unter den {option_count} Möglichkeiten")
+    if not isinstance(reason, str):
+        raise UnusableAnswer("Begründung fehlt")
+    problem = explanation.problem(reason, sent)
+    if problem is not None:
+        raise UnusableAnswer(f"Begründung: {problem}")
     return choice - 1, reason.strip()

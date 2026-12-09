@@ -1,6 +1,7 @@
 """Hinweis zum Tag: Die KI wählt aus dem, was die Regeln erlauben (US-15). Ohne echten Dienst."""
 
 import json
+import logging
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -540,6 +541,20 @@ def test_sessions_survive_the_database() -> None:
     for session in (EASY_SESSION, HARD_SESSION, REST):
         stored = json.loads(json.dumps(choices.session_to_json(session)))
         assert choices.session_from_json(stored) == session
+
+
+def test_log_names_the_problem_but_not_the_answer(
+    client: TestClient, ai: FakeAi, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Die Antwort kann den Hinweis wiedergeben, also auch Angaben zur Gesundheit."""
+    ai.answer = answer(1, "Wegen der Knieschmerzen heute nur 90 Minuten gehen.")
+
+    with caplog.at_level(logging.WARNING):
+        assert send(client, "Mein Knie tut weh")["result"] == "invalid"
+
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert "Begründung: Text enthält Zahlen, die nicht übergeben wurden" in logged
+    assert "Knie" not in logged and "90" not in logged
 
 
 def test_parse_strips_the_reason() -> None:

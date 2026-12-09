@@ -172,11 +172,12 @@ def save_note(
     except Exception as error:
         logger.warning("Keine Wahl der KI: %s", describe_error(error))
         return NoteResult(result="error", today=_remember_plan(session, now, request.day))
-    parsed = note_ai.parse(answer, len(options), lines)
-    if parsed is None:
-        logger.warning("Unbrauchbare Wahl der KI: %s", answer[:300])
+    try:
+        chosen, reason = note_ai.parse(answer, len(options), lines)
+    except note_ai.UnusableAnswer as error:
+        # Nur der Grund, siehe UnusableAnswer.
+        logger.warning("Unbrauchbare Wahl der KI: %s", error)
         return NoteResult(result="invalid", today=_remember_plan(session, now, request.day))
-    chosen, reason = parsed
     session.add(
         DayNote(
             day=request.day,

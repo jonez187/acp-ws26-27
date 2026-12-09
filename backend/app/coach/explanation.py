@@ -77,10 +77,19 @@ def session_text(session: Session) -> str:
 
 def is_usable(text: str, sent: Collection[str]) -> bool:
     """Leer, zu lang oder mit Zahlen, die nicht übergeben wurden: nicht zeigen."""
+    return problem(text, sent) is None
+
+
+def problem(text: str, sent: Collection[str]) -> str | None:
+    """Warum der Text nicht gezeigt wird, oder None. Fürs Log, enthält nichts vom Text."""
     text = text.strip()
-    if not text or len(text) > MAX_LENGTH:
-        return False
-    return numbers(text) <= numbers("\n".join(sent))
+    if not text:
+        return "Text leer"
+    if len(text) > MAX_LENGTH:
+        return f"Text zu lang ({len(text)} Zeichen)"
+    if not numbers(text) <= numbers("\n".join(sent)):
+        return "Text enthält Zahlen, die nicht übergeben wurden"
+    return None
 
 
 def numbers(text: str) -> set[int]:
