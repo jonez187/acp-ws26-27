@@ -666,6 +666,209 @@ fieldset.plain,
   font-weight: 600;
 }
 
+/* Feedback zur Empfehlung (US-11). Eigene Fläche unter der Karte, weil es nicht an den
+   Coach geht. */
+
+.feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 18px 20px 18px 24px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.feedback p {
+  margin: 0;
+}
+
+.feedback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.feedback-question {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.feedback-sub {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.feedback-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.feedback-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 2px solid var(--line-strong);
+  border-radius: 22px;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.feedback-button svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s ease-out;
+}
+
+.feedback-button.not_helpful svg {
+  transform: scaleY(-1);
+}
+
+.feedback-button:hover {
+  border-color: var(--text);
+}
+
+/* Gewählt: hell gefüllt, der Daumen gefüllt. Nicht nur an der Farbe zu erkennen. */
+.feedback-button[aria-pressed='true'] {
+  border-color: var(--text);
+  color: var(--bg);
+  background: var(--text);
+}
+
+.feedback-button[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+.feedback-button.helpful[aria-pressed='true'] svg {
+  transform: rotate(-12deg) scale(1.1);
+}
+
+.feedback-button.not_helpful[aria-pressed='true'] svg {
+  transform: scaleY(-1) rotate(-12deg) scale(1.1);
+}
+
+.feedback-button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.feedback-form > * {
+  max-width: 62ch;
+}
+
+.feedback-form label {
+  font-weight: 700;
+}
+
+.feedback-optional {
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.feedback-form textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--deep);
+  resize: vertical;
+}
+
+.feedback.done {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.feedback-check {
+  flex: none;
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.feedback-thanks {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* Nur direkt nach dem Senden: Der Haken zeichnet sich. */
+.feedback.just-sent .feedback-check path {
+  stroke-dasharray: 16;
+  animation: feedback-check 0.4s ease-out 0.1s both;
+}
+
+.feedback.just-sent .feedback-check circle {
+  animation: feedback-pop 0.3s ease-out both;
+}
+
+@keyframes feedback-check {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes feedback-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.feedback-check circle {
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback-button,
+  .feedback-button svg {
+    transition: none;
+  }
+
+  .feedback.just-sent .feedback-check path,
+  .feedback.just-sent .feedback-check circle {
+    animation: none;
+  }
+}
+
 /* Vorschlag, eine ausgefallene Einheit nachzuholen */
 
 .proposal {

@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchExplanation, type Explanation, type ExplanationReason } from '../api/today'
 import AiPanel from './AiPanel'
+
+type Props = {
+  /** Was zu sehen ist, sobald es geladen ist: Text der KI oder nur die Regeln. */
+  onShown?: (source: 'ai' | 'rules') => void
+}
 
 type LoadState =
   | { kind: 'loading' }
@@ -21,15 +26,26 @@ const FALLBACK_TEXTS: Record<ExplanationReason, string> = {
  * Die KI erklärt die Empfehlung in eigenen Worten (US-10). Wird erst geladen, wenn die
  * Begründung aufgeklappt wird. Ohne KI gilt die Begründung der Regeln.
  */
-function AiExplanation() {
+function AiExplanation({ onShown }: Props) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  // Geladen wird nur einmal pro Empfehlung, auch wenn sich onShown ändert.
+  const shown = useRef(onShown)
+
+  useEffect(() => {
+    shown.current = onShown
+  })
 
   useEffect(() => {
     const controller = new AbortController()
     fetchExplanation(controller.signal)
-      .then((explanation) => setState({ kind: 'ready', explanation }))
+      .then((explanation) => {
+        setState({ kind: 'ready', explanation })
+        shown.current?.(explanation.source === 'ai' && explanation.text ? 'ai' : 'rules')
+      })
       .catch(() => {
-        if (!controller.signal.aborted) setState({ kind: 'failed' })
+        if (controller.signal.aborted) return
+        setState({ kind: 'failed' })
+        shown.current?.('rules')
       })
     return () => controller.abort()
   }, [])

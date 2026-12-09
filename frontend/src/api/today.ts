@@ -60,6 +60,17 @@ export type Note = {
   complaint: boolean
 }
 
+export type FeedbackRating = 'helpful' | 'not_helpful'
+
+/** Feedback zur Empfehlung des Tages (US-11). */
+export type Feedback = {
+  rating: FeedbackRating
+  comment: string | null
+}
+
+/** Welche Begründung zu sehen war. null: Sie war nicht aufgeklappt. */
+export type TextSource = 'ai' | 'rules' | null
+
 export type RunSummary = {
   id: number
   /** Tag in Ortszeit, z. B. "2026-12-01". */
@@ -86,6 +97,10 @@ export type TodayContent = {
   can_shorten: boolean
   /** Hinweis zum Tag, nach dem die KI gewählt hat. */
   note: Note | null
+  /** Kennt die Empfehlung, die zu sehen ist. Für das Feedback. */
+  recommendation_key: string
+  /** Feedback zu diesem Tag, null ohne. */
+  feedback: Feedback | null
   used_runs: RunSummary[]
   /** Montag bis Sonntag der laufenden Woche. */
   week: WeekDay[]
@@ -138,6 +153,24 @@ export function saveReaction(day: string, reaction: Reaction | null): Promise<To
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ day, reaction }),
+  })
+}
+
+/**
+ * Sendet, ob die Empfehlung geholfen hat. Einmal pro Tag. Hat sich die Empfehlung inzwischen
+ * geändert, gibt es 409.
+ */
+export function saveFeedback(
+  day: string,
+  key: string,
+  rating: FeedbackRating,
+  comment: string | null,
+  textSource: TextSource,
+): Promise<Feedback> {
+  return requestJson<Feedback>('/api/today/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, key, rating, comment, text_source: textSource }),
   })
 }
 
