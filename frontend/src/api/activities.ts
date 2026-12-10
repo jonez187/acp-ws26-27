@@ -27,6 +27,8 @@ export type Activity = {
   elapsed_time_s: number
   avg_pace_s_per_km: number
   avg_hr: number | null
+  /** Höhenmeter bergauf, null ohne Höhe. */
+  elevation_gain_m: number | null
   /** Streckenform in einem Quadrat von 100 x 100. Leer oder null: keine. */
   route: [number, number][] | null
 }

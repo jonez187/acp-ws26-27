@@ -1,6 +1,5 @@
 """Endpunkte für Laufaktivitäten (US-02, US-03, US-07)."""
 
-from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -11,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.activity_detail import build_detail
 from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
-from app.coach.training import History, Intervals, classify_runs
+from app.coach.training import Intervals, classify_runs, kind_seen_after
 from app.database import SessionDep
 from app.models import (
     PROFILE_ID,
@@ -88,11 +87,9 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
         session.scalars(select(Activity)).all(), profile.max_hr if profile else None, None, planned
     )
     run = next(run for run in runs if run.id == activity_id)
-    earlier = [other for other in runs if other.day <= run.day]
-    history = History(run.day + timedelta(days=1), earlier)
     return ActivityDetailData(
         activity=ActivityData.model_validate(activity),
-        kind=history.kind(run),
+        kind=kind_seen_after(run, runs),
         intervals=IntervalsData.model_validate(run.intervals) if run.intervals else None,
         samples=detail.samples,
         route_size=detail.route_size,

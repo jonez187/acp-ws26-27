@@ -268,6 +268,13 @@ def test_fact_names_the_marathon() -> None:
     assert without_long_run("marathon").facts[0] == "Dein Ziel: Marathon"
 
 
+def test_long_is_measured_against_runs_that_were_not_hard() -> None:
+    """Nach kürzeren Intervall-Läufen ist ein gewöhnlicher Lauf nicht schon lang."""
+    history = make_history([(9, 39, True), (4, 39, True), (2, 44, True), (1, 56)])
+
+    assert not history.is_long(history.runs[-1])
+
+
 def test_no_long_run_when_there_was_one() -> None:
     assert advise(BASE).rule != "long_run_due"
 

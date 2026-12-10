@@ -12,7 +12,7 @@ from activity_files import make_fit
 from app.coach.rules import Recommendation, Session, recommend
 from app.coach.training import History, Intervals, Run
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 
 DAY = date(2026, 12, 2)
 FOUR_BY_FOUR = Intervals(4, 240, 180)

@@ -17,7 +17,7 @@ from app.coach.choices import Note
 from app.coach.rules import REST, Proposal, Recommendation, Session
 from app.coach.training import Intervals
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 
 # Dienstag. Gelaufen wird dienstags, donnerstags und samstags locker. Die Regeln planen
 # heute locker und bieten eine harte Einheit an (US-17).

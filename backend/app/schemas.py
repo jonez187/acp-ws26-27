@@ -52,6 +52,8 @@ class ActivityData(BaseModel):
     elapsed_time_s: float
     avg_pace_s_per_km: float
     avg_hr: int | None
+    # Höhenmeter bergauf, null ohne Höhe.
+    elevation_gain_m: float | None
     # Streckenform in einem Quadrat von 100 x 100, ohne Koordinaten.
     route: list[tuple[float, float]] | None
 
@@ -118,37 +120,30 @@ class ActivityUpdate(BaseModel):
     title: Annotated[str, Field(max_length=MAX_NAME_LENGTH)]
 
 
-class WeekData(BaseModel):
-    """Eine Kalenderwoche, siehe app/dashboard.py."""
+class ProgressRunData(BaseModel):
+    """Ein Lauf in einer Woche von "Fortschritt" (US-14)."""
 
-    model_config = ConfigDict(from_attributes=True)
+    # Tag in Ortszeit.
+    day: date
+    kind: RunKind
+    activity: ActivityData
+
+
+class ProgressWeekData(BaseModel):
+    """Eine Kalenderwoche, siehe app/progress.py."""
 
     start: date
-    iso_week: int
     distance_m: float
     moving_time_s: float
-    run_count: int
-    run_days: int
-    is_current: bool
+    # null, wenn kein Lauf der Woche Höhenmeter hat.
+    elevation_gain_m: float | None
+    runs: list[ProgressRunData]
 
 
-class ComparisonData(BaseModel):
-    """Durchschnitt pro Woche über die letzten abgeschlossenen Wochen."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    week_count: int
-    distance_m: float
-    moving_time_s: float
-    run_count: float
-    pace_s_per_km: float | None
-
-
-class DashboardData(BaseModel):
-    run_count: int
-    # Älteste zuerst, die letzte ist die laufende Woche.
-    weeks: list[WeekData]
-    comparison: ComparisonData | None
+class ProgressData(BaseModel):
+    today: date
+    # Vom ersten Lauf bis zur laufenden Woche, mindestens zwölf. Die älteste zuerst.
+    weeks: list[ProgressWeekData]
 
 
 class IntervalsData(BaseModel):

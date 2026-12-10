@@ -164,6 +164,12 @@ def _without_outstanding(week: list[Run]) -> list[Run]:
     return others if longest.minutes >= LONG_FACTOR * usual else week
 
 
+def kind_seen_after(run: Run, runs: Iterable[Run]) -> RunKind:
+    """Art eines Laufs, gesehen vom Tag danach. So steht es beim Lauf selbst (US-07, US-14)."""
+    earlier = [other for other in runs if other.day <= run.day]
+    return History(run.day + timedelta(days=1), earlier).kind(run)
+
+
 @dataclass(frozen=True)
 class History:
     """Rückblick vom Tag der Empfehlung aus. Alle Läufe liegen davor, älteste zuerst."""
@@ -226,10 +232,20 @@ class History:
 
     @cached_property
     def long_threshold(self) -> float:
-        """Ab so vielen Minuten gilt ein Lauf als lang."""
-        if not self.recent:
+        """Ab so vielen Minuten gilt ein Lauf als lang.
+
+        Maßstab sind nur die Läufe, die nicht hart waren. Intervalle sind oft kürzer, an ihnen
+        gemessen wäre schon ein gewöhnlicher Lauf lang. Ohne solche Läufe gibt es keinen
+        Maßstab, dann gilt die Obergrenze.
+        """
+        easy = [
+            run
+            for week in self.weeks
+            for run in _without_outstanding([run for run in week if not run.is_hard])
+        ]
+        if not easy:
             return LONG_THRESHOLD_MAX
-        usual = max(self.typical_minutes, USUAL_MIN_MINUTES)
+        usual = max(median(run.minutes for run in easy), USUAL_MIN_MINUTES)
         return min(LONG_FACTOR * usual, LONG_THRESHOLD_MAX)
 
     @cached_property

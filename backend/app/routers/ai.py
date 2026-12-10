@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.ai_client import ChatClient
 from app.database import SessionDep
 from app.models import AiSetting, DayNote
-from app.routers.dashboard import get_now
+from app.clock import get_now
 from app.schemas import AiData, AiSettingUpdate, NoteConsentUpdate
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])

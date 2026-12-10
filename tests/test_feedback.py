@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 from test_note import FakeAi, answer
 from test_reaction import NOW, fit, react, upload
 

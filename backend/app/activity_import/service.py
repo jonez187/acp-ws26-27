@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.activity_import.archive import ActivityFile, unpack
+from app.activity_detail import elevation_gain
 from app.activity_import.effort import effort_from_details
 from app.activity_import.fit import parse_fit
 from app.activity_import.route import route_from_details
@@ -107,6 +108,7 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
                 record.data = data
             activity.route = route_from_details(data)
             activity.effort = effort_from_details(data)
+            activity.elevation_gain_m = elevation_gain(data)
             session.flush()
             details_added = True
     session.commit()

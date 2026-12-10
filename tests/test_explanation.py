@@ -21,7 +21,7 @@ from app.coach.explanation import INSTRUCTIONS, is_usable, numbers, session_text
 from app.coach.rules import Session
 from app.coach.training import Intervals
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 
 # Mittwoch.
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)

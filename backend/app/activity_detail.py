@@ -380,6 +380,12 @@ def _average_cadence(data: dict[str, Any], cadences: list[float]) -> int | None:
     return round(sum(cadences) / len(cadences)) if cadences else None
 
 
+def elevation_gain(data: dict[str, Any]) -> float | None:
+    """Höhenmeter bergauf eines Laufs, wie auf seiner Seite im Detail (US-14)."""
+    gain, _ = _watch_elevation(data) or _elevation(data.get("altitude_m") or [])
+    return gain
+
+
 def _watch_elevation(data: dict[str, Any]) -> tuple[float, float] | None:
     """Höhenmeter, wie die Uhr sie gemessen hat. Mit Barometer genauer als aus der Höhe."""
     gain, loss = data.get("ascent_m"), data.get("descent_m")
