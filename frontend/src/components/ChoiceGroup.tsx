@@ -1,4 +1,5 @@
 import type { Ref } from 'react'
+import { useIndicator } from '../motion'
 
 export type Choice<T extends string | number> = {
   value: T
@@ -25,6 +26,9 @@ function ChoiceGroup<T extends string | number>(props: Props<T>) {
   const hintId = `${name}-hint`
   const errorId = `${name}-error`
   const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ')
+  // Bei den Pillen gleitet die Markierung zur gewählten Option.
+  const marker = useIndicator<HTMLDivElement>('.choice:has(input:checked)', value)
+  const glides = variant === 'pills'
 
   return (
     <fieldset className="choice-group" aria-describedby={describedBy || undefined}>
@@ -34,7 +38,17 @@ function ChoiceGroup<T extends string | number>(props: Props<T>) {
           {hint}
         </p>
       )}
-      <div className={`choices ${variant}${error ? ' invalid' : ''}`}>
+      <div
+        ref={glides ? marker.ref : undefined}
+        className={`choices ${variant}${error ? ' invalid' : ''}`}
+      >
+        {glides && (
+          <span
+            className={`choice-marker${marker.isReady ? ' ready' : ''}`}
+            style={marker.style}
+            aria-hidden="true"
+          />
+        )}
         {choices.map((choice, index) => (
           <label key={choice.value} className="choice">
             <input
@@ -46,9 +60,7 @@ function ChoiceGroup<T extends string | number>(props: Props<T>) {
               onChange={() => onChange(choice.value)}
             />
             <span className="choice-label">{choice.label}</span>
-            {choice.description && (
-              <span className="choice-description">{choice.description}</span>
-            )}
+            {choice.description && <span className="choice-description">{choice.description}</span>}
           </label>
         ))}
       </div>

@@ -67,7 +67,7 @@ function AiSettings({ onLoaded }: { onLoaded: () => void }) {
       {state === 'loading' && <p role="status">Wird geladen …</p>}
       {state === 'load-error' && (
         <p className="error" role="alert">
-          Die Einstellung konnte nicht geladen werden. Läuft das Backend?
+          Die Einstellung konnte gerade nicht geladen werden. Lade die Seite gleich noch einmal.
         </p>
       )}
 
@@ -76,6 +76,7 @@ function AiSettings({ onLoaded }: { onLoaded: () => void }) {
           <label className="ai-switch">
             <input
               type="checkbox"
+              role="switch"
               checked={settings.enabled}
               aria-describedby="ai-switch-status"
               onChange={(event) => {

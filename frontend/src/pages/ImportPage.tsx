@@ -42,6 +42,13 @@ function ImportPage() {
   )
   const otherRuns = runs.filter((run) => !shownIds.has(run.id))
   const oldestRun = runs.at(-1)
+  // Nach dem Import: Bestätigung mit dem Weg zur Empfehlung.
+  const imported = items
+    .flatMap((item) => item.results)
+    .filter(
+      (result) => result.status === 'imported' || result.status === 'imported_with_note',
+    ).length
+  const showDone = !running && finishedAt !== null && imported > 0
 
   return (
     <>
@@ -57,6 +64,32 @@ function ImportPage() {
         {running && `${done} von ${items.length} Dateien fertig`}
         {running && <progress value={done} max={items.length} aria-hidden="true" />}
       </p>
+
+      {showDone && (
+        <div className="import-done reveal" role="status">
+          <svg
+            className="feedback-check"
+            viewBox="0 0 24 24"
+            width="32"
+            height="32"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="m7.5 12.5 3 3 6-6.5" />
+          </svg>
+          <div className="import-done-text">
+            <p className="import-done-title">
+              {imported} {imported === 1 ? 'Lauf' : 'Läufe'} importiert
+            </p>
+            <p className="hint">
+              Deine Empfehlung berücksichtigt {imported === 1 ? 'ihn' : 'sie'} ab jetzt.
+            </p>
+          </div>
+          <a className="button" href={hrefFor('heute')}>
+            Zur Empfehlung
+          </a>
+        </div>
+      )}
 
       {items.length > 0 && (
         <section className="card">
@@ -77,7 +110,7 @@ function ImportPage() {
 
       {loadFailed && (
         <p className="error" role="alert">
-          Die gespeicherten Läufe konnten nicht geladen werden. Läuft das Backend?
+          Die gespeicherten Läufe konnten gerade nicht geladen werden. Lade die Seite gleich noch einmal.
         </p>
       )}
 
@@ -94,9 +127,12 @@ function ImportPage() {
             Insgesamt gespeichert: {runs.length} {runs.length === 1 ? 'Lauf' : 'Läufe'} seit{' '}
             {formatLongDate(oldestRun.start_time)}
           </p>
-          <a className="button" href={hrefFor('heute')}>
-            Zur Empfehlung
-          </a>
+          {/* Nach einem Import steht der Knopf schon oben. */}
+          {!showDone && (
+            <a className="button" href={hrefFor('heute')}>
+              Zur Empfehlung
+            </a>
+          )}
         </div>
       )}
     </>

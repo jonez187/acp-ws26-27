@@ -12,6 +12,9 @@ import ActivityItem from '../components/ActivityItem'
 import { formatDistance, formatHours, formatLongDate } from '../format'
 import { hrefFor } from '../routing'
 import { groupByWeek, type ActivityWeek } from '../weeks'
+import Skeleton from '../components/Skeleton'
+import Notice from '../components/Notice'
+import TrackMark from '../components/TrackMark'
 
 // Zunächst sind so viele Wochen sichtbar, bis mindestens so viele Läufe dastehen.
 const INITIAL_RUNS = 10
@@ -40,7 +43,7 @@ function ActivitiesPage() {
   const [opened] = useState(getOpened)
   // Nach dem Löschen eines Laufs auf dessen Seite.
   const [deleted] = useState(takeDeleted)
-  const deletedNote = useRef<HTMLParagraphElement>(null)
+  const deletedNote = useRef<HTMLSpanElement>(null)
   const searchId = useId()
   const searchField = useRef<HTMLInputElement>(null)
 
@@ -103,8 +106,10 @@ function ActivitiesPage() {
           )}
         </div>
         {deleted && (
-          <p ref={deletedNote} className="ok deleted-note" role="status" tabIndex={-1}>
-            „{deleted}“ wurde gelöscht.
+          <p className="deleted-note" role="status">
+            <Notice icon="trash" noticeRef={deletedNote}>
+              „{deleted}“ wurde gelöscht.
+            </Notice>
           </p>
         )}
         {hasRuns && (
@@ -154,15 +159,11 @@ function ActivitiesPage() {
         </p>
       )}
 
-      {state.kind === 'loading' && (
-        <p className="subtitle" role="status">
-          Deine Läufe werden geladen …
-        </p>
-      )}
+      {state.kind === 'loading' && <Skeleton variant="list" label="Deine Läufe werden geladen …" />}
 
       {state.kind === 'error' && (
         <div role="alert">
-          <p className="error">Deine Läufe konnten nicht geladen werden. Läuft das Backend?</p>
+          <p className="error">Deine Läufe konnten gerade nicht geladen werden. Versuch es gleich noch einmal.</p>
           <button type="button" className="button secondary" onClick={retry}>
             Erneut versuchen
           </button>
@@ -171,6 +172,7 @@ function ActivitiesPage() {
 
       {state.kind === 'ready' && state.runs.length === 0 && (
         <section className="card empty-state">
+          <TrackMark />
           <h2>Noch keine Läufe</h2>
           <p>Importiere deine ersten Läufe, dann stehen sie hier nach Wochen geordnet.</p>
           <a className="button" href={hrefFor('import')}>
@@ -180,7 +182,11 @@ function ActivitiesPage() {
       )}
 
       {visibleWeeks.map((week) => (
-        <section key={week.monday.getTime()} className="activity-week" aria-label={week.title}>
+        <section
+          key={week.monday.getTime()}
+          className="activity-week reveal"
+          aria-label={week.title}
+        >
           <div className="week-header">
             <h2>{week.title}</h2>
             <p>

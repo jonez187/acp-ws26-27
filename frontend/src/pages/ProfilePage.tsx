@@ -6,6 +6,8 @@ import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
 import ConfirmDelete from '../components/ConfirmDelete'
 import { currentRoute, currentSection, navigateTo } from '../routing'
+import Skeleton from '../components/Skeleton'
+import Notice from '../components/Notice'
 
 const GOALS: Choice<Goal>[] = [
   { value: '10k', label: '10 km' },
@@ -33,6 +35,8 @@ function ProfilePage() {
   const [hasSavedProfile, setHasSavedProfile] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  // Jedes Speichern zeigt die Bestätigung neu.
+  const [saveCount, setSaveCount] = useState(0)
   const [isAiLoaded, setIsAiLoaded] = useState(false)
   const goalInput = useRef<HTMLInputElement>(null)
   const maxHrInput = useRef<HTMLInputElement>(null)
@@ -86,6 +90,7 @@ function ProfilePage() {
       return
     }
     setSaveState('saved')
+    setSaveCount((count) => count + 1)
     setHasSavedProfile(true)
     // Beim ersten Anlegen geht es direkt weiter, beim Ändern bleibt man hier.
     // Wer während des Speicherns die Seite gewechselt hat, wird nicht umgeleitet.
@@ -107,12 +112,12 @@ function ProfilePage() {
 
       <div className="with-sidebar">
         <section className="card" aria-label="Profilangaben">
-          {loadState === 'loading' && <p role="status">Profil wird geladen …</p>}
+          {loadState === 'loading' && <Skeleton variant="profile" label="Profil wird geladen …" />}
 
           {loadState === 'error' && (
             <div role="alert">
               <p className="error">
-                Dein Profil konnte nicht geladen werden. Läuft das Backend?
+                Dein Profil konnte gerade nicht geladen werden. Versuch es gleich noch einmal.
               </p>
               <button type="button" className="button secondary" onClick={retryLoading}>
                 Erneut versuchen
@@ -188,8 +193,8 @@ function ProfilePage() {
                 <button type="submit" className="button" disabled={saveState === 'saving'}>
                   {hasSavedProfile ? 'Änderungen speichern' : 'Speichern und weiter zum Import'}
                 </button>
-                <p role="status" className={saveState === 'error' ? 'error' : 'ok'}>
-                  {saveState === 'saved' && 'Gespeichert.'}
+                <p role="status" className={saveState === 'error' ? 'error' : undefined}>
+                  {saveState === 'saved' && <Notice key={saveCount}>Gespeichert</Notice>}
                   {saveState === 'error' &&
                     'Speichern fehlgeschlagen. Deine Auswahl ist noch da, versuche es bitte erneut.'}
                 </p>

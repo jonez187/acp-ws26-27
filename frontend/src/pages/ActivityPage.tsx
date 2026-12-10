@@ -11,9 +11,11 @@ import SplitsTable from '../components/SplitsTable'
 import Toggle from '../components/Toggle'
 import { formatDuration, formatKilometers, formatNumber, formatWeekdayTime } from '../format'
 import { availableMetrics, METRICS, type Metric } from '../metrics'
-import { hrefFor, navigateTo, openedFrom } from '../routing'
+import { hrefFor, navigateTo, openedFrom, type Route } from '../routing'
 import { RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
+import Skeleton from '../components/Skeleton'
+import TrackMark from '../components/TrackMark'
 
 type LoadState =
   | { kind: 'loading' }
@@ -31,7 +33,14 @@ function intervalsText({ count, work_s: work }: Intervals): string {
 function ActivityPage({ id }: { id: number }) {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const fromProgress = openedFrom() === 'fortschritt'
+  // Zurück dorthin, woher der Lauf geöffnet wurde.
+  const from = openedFrom()
+  const back: { route: Route; label: string } =
+    from === 'heute'
+      ? { route: 'heute', label: 'Heute' }
+      : from === 'fortschritt'
+        ? { route: 'fortschritt', label: 'Fortschritt' }
+        : { route: 'aktivitaeten', label: 'Alle Aktivitäten' }
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -51,27 +60,24 @@ function ActivityPage({ id }: { id: number }) {
 
   return (
     <>
-      <a className="back-link" href={hrefFor(fromProgress ? 'fortschritt' : 'aktivitaeten')}>
+      <a className="back-link" href={hrefFor(back.route)}>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <path d="M10 3 5 8l5 5" />
         </svg>
-        {fromProgress ? 'Fortschritt' : 'Alle Aktivitäten'}
+        {back.label}
       </a>
 
-      {state.kind === 'loading' && (
-        <p className="subtitle" role="status">
-          Der Lauf wird geladen …
-        </p>
-      )}
+      {state.kind === 'loading' && <Skeleton variant="run" label="Der Lauf wird geladen …" />}
       {state.kind === 'missing' && (
         <section className="card empty-state">
+          <TrackMark />
           <h1>Diesen Lauf gibt es nicht</h1>
           <p>Vielleicht wurde er gelöscht. In den Aktivitäten stehen alle deine Läufe.</p>
         </section>
       )}
       {state.kind === 'error' && (
         <div role="alert">
-          <p className="error">Der Lauf konnte nicht geladen werden. Läuft das Backend?</p>
+          <p className="error">Der Lauf konnte gerade nicht geladen werden. Versuch es gleich noch einmal.</p>
           <button
             type="button"
             className="button secondary"
