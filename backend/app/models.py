@@ -82,6 +82,10 @@ class Activity(Base):
     # keine Messpunkte. Leer: Messpunkte ohne GPS.
     route: Mapped[list[tuple[float, float]] | None] = mapped_column(JSON(none_as_null=True))
 
+    # Höhenmeter bergauf, von der Uhr oder aus der Höhe der Messpunkte (US-14). None: noch
+    # nicht berechnet, keine Messpunkte oder keine Höhe.
+    elevation_gain_m: Mapped[float | None] = mapped_column(default=None)
+
     # Werte für die Einordnung als hart, siehe app/activity_import/effort.py. None: noch
     # nicht berechnet oder keine Messpunkte.
     effort: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))

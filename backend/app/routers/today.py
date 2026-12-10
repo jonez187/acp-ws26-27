@@ -30,7 +30,7 @@ from app.models import (
     Profile,
 )
 from app.routers.ai import AiClientDep, has_note_consent, is_enabled
-from app.routers.dashboard import get_now
+from app.clock import get_now
 from app.schemas import (
     ActivityData,
     ExplanationData,

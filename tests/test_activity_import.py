@@ -280,6 +280,7 @@ def test_activity_list(client: TestClient) -> None:
         "elapsed_time_s": 3120,
         "avg_pace_s_per_km": 300,
         "avg_hr": None,
+        "elevation_gain_m": None,
     }
 
 

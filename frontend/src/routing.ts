@@ -18,9 +18,17 @@ export function hrefFor(route: Route, section?: string): string {
   return section ? `#/${route}/${section}` : `#/${route}`
 }
 
-/** Ein Lauf im Detail, z. B. #/aktivitaeten/12 (US-07). */
-export function activityHref(id: number): string {
-  return hrefFor('aktivitaeten', String(id))
+/**
+ * Ein Lauf im Detail, z. B. #/aktivitaeten/12 (US-07). Mit from führt "Zurück" dorthin statt
+ * zu allen Aktivitäten, z. B. #/aktivitaeten/12/fortschritt.
+ */
+export function activityHref(id: number, from?: 'fortschritt'): string {
+  return hrefFor('aktivitaeten', from ? `${id}/${from}` : String(id))
+}
+
+/** Von wo ein Lauf geöffnet wurde, siehe activityHref. */
+export function openedFrom(): string | undefined {
+  return hashParts()[2] || undefined
 }
 
 export function navigateTo(route: Route): void {

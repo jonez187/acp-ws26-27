@@ -10,13 +10,16 @@ type Props = {
   run: Activity
   /** Passende Stellen im Namen werden markiert. */
   search?: string
+  /** Wohin "Zurück" auf der Detailseite führt, siehe activityHref. */
+  from?: 'fortschritt'
+  onOpen?: () => void
 }
 
 /**
  * Ein Lauf in der Liste. Die ganze Zeile führt zum Lauf im Detail (US-07), dort lässt sich
  * auch der Name ändern.
  */
-function ActivityItem({ run, search = '' }: Props) {
+function ActivityItem({ run, search = '', from, onOpen }: Props) {
   const name = run.title ?? nameByTimeOfDay(run.start_time)
 
   return (
@@ -25,7 +28,12 @@ function ActivityItem({ run, search = '' }: Props) {
       <div className="activity-body">
         <div className="activity-title">
           <h3>
-            <a className="activity-link" href={activityHref(run.id)} data-activity={run.id}>
+            <a
+              className="activity-link"
+              href={activityHref(run.id, from)}
+              data-activity={run.id}
+              onClick={onOpen}
+            >
               <span title={name}>{markMatches(name, search)}</span>
             </a>
           </h3>

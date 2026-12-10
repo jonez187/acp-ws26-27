@@ -14,7 +14,7 @@ from sqlalchemy import create_engine, text
 from activity_files import make_fit, make_gpx
 from app.coach.today import Today, build_today
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 
 # Mittwoch. Die Woche beginnt am Montag, 30.11.2026.
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)

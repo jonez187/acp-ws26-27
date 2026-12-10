@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, text
 
 from activity_files import make_fit
 from app.main import create_app
-from app.routers.dashboard import get_now
+from app.clock import get_now
 
 # Dienstag. Gelaufen wird bisher dienstags, donnerstags und samstags locker.
 TUESDAY = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)

@@ -2551,105 +2551,460 @@ fieldset.plain,
 
 /* Fortschritt */
 
-.key-figures {
+.progress-week {
+  scroll-margin-top: 96px;
+}
+
+.week-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.week-view-header {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 16px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.week-view-title {
+  text-align: center;
+}
+
+.card .week-view-title h2 {
   margin: 0;
+  font-size: clamp(1.5rem, 4vw, 1.9rem);
 }
 
-.key-figure {
-  padding: 20px 22px;
-}
-
-.key-figure dt,
-.key-figure .note {
-  font-size: 0.95rem;
+.week-view-title p {
+  margin: 2px 0 0;
   color: var(--muted);
 }
 
-.key-figure dd {
+.week-nav {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  color: var(--text);
+  background: var(--deep);
+  cursor: pointer;
+}
+
+.week-nav:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.week-nav:disabled {
+  color: var(--line-strong);
+  background: none;
+  cursor: default;
+}
+
+.chevron {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.week-latest {
+  align-self: center;
+  margin-top: -12px;
+  color: var(--text);
+}
+
+.week-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
 }
 
-.key-figure .value {
-  font-family: var(--display);
-  font-size: 2.1rem;
-  font-weight: 700;
-  line-height: 1.2;
+.week-stat {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--deep);
 }
 
-.dashboard-section {
-  margin-top: 20px;
-}
-
-.dashboard-section h2 {
-  margin-bottom: 2px;
-}
-
-.week-chart {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.week-chart li {
-  position: relative;
-  border-radius: 8px;
-}
-
-.week-chart .plot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  height: 220px;
-  /* Platz für die Zahl über dem höchsten Balken */
-  padding-top: 26px;
-  border-bottom: 2px solid var(--line-strong);
-}
-
-.week-chart .bar {
-  flex: none;
-  width: min(24px, 60%);
-  border-radius: 6px 6px 0 0;
-  background: var(--bar);
-}
-
-.week-chart .current .bar {
-  background: var(--line-strong);
-}
-
-.week-chart li:hover .bar,
-.week-chart li:focus-visible .bar {
-  background: var(--text);
-}
-
-.week-chart .bar-value {
-  font-size: 0.95rem;
-  font-weight: 700;
-}
-
-.week-chart .tick {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding-top: 6px;
+.week-stat dt,
+.week-stat .average {
   font-size: 0.9rem;
   color: var(--muted);
 }
 
-.week-chart .tick-note {
-  font-size: 0.85rem;
+.week-stat dd {
+  margin: 0;
+}
+
+.week-stat .value {
+  font-family: var(--display);
+  font-size: clamp(1.35rem, 3.4vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.week-view > .hint {
+  margin-top: -10px;
+}
+
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0 8px;
+  border-radius: 16px;
+}
+
+.week-days li[aria-current] {
+  background: var(--raised);
+}
+
+.week-days li.future {
+  color: var(--muted);
+}
+
+.day-track {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 96px;
+}
+
+.day-bar {
+  position: relative;
+  display: block;
+  flex: none;
+  width: min(32px, 70%);
+  border-radius: 4px;
+  text-decoration: none;
+  background: var(--kind);
+}
+
+.day-bar:hover {
+  filter: brightness(1.15);
+}
+
+.day-bar .chart-tooltip {
+  bottom: calc(100% + 8px);
+}
+
+.day-bar:hover .chart-tooltip,
+.day-bar:focus-visible .chart-tooltip {
+  display: flex;
+}
+
+.week-days li:nth-child(-n + 2) .chart-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.week-days li:nth-last-child(-n + 2) .chart-tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.tooltip-kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-bar.hard {
+  --kind: var(--hard);
+}
+
+.day-bar.easy {
+  --kind: var(--easy);
+}
+
+.day-bar.long {
+  --kind: var(--long);
+}
+
+.day-bar.unknown {
+  --kind: var(--line-strong);
+}
+
+.day-none {
+  flex: none;
+  width: min(32px, 70%);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.day-distance {
+  min-height: 1.3em;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.kind-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: -8px 0 0;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+  list-style: none;
+}
+
+.kind-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kind-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--kind);
+}
+
+.kind-swatch.hard {
+  --kind: var(--hard);
+}
+
+.kind-swatch.easy {
+  --kind: var(--easy);
+}
+
+.kind-swatch.long {
+  --kind: var(--long);
+}
+
+.kind-swatch.unknown {
+  --kind: var(--line-strong);
+}
+
+.week-runs {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.week-runs .activity:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.week-empty {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.week-history {
+  margin-top: 20px;
+}
+
+.week-history h2 {
+  margin-bottom: 2px;
+}
+
+.history-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 18px;
+}
+
+.history-caption .kind-legend {
+  margin: 0;
+}
+
+.history-chart {
+  --bar-height: 180px;
+  --label-space: 26px;
+  --month-height: 28px;
+  --axis-width: 48px;
+  position: relative;
+  margin: 24px 0 4px;
+}
+
+.history-chart ol {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin: 0 var(--axis-width) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-chart li {
+  position: relative;
+}
+
+.history-chart button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.history-chart button:disabled {
+  cursor: default;
+}
+
+.history-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: content-box;
+  border-radius: 10px 10px 0 0;
+  height: var(--bar-height);
+  padding-top: var(--label-space);
+  border-bottom: 2px solid var(--line-strong);
+}
+
+.history-bar {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  gap: 2px;
+  width: min(26px, 64%);
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+}
+
+.history-segment {
+  flex-basis: 0;
+  min-height: 3px;
+  background: var(--kind);
+}
+
+.history-segment.easy {
+  --kind: var(--easy);
+}
+
+.history-segment.long {
+  --kind: var(--long);
+}
+
+.history-segment.hard {
+  --kind: var(--hard);
+}
+
+.history-segment.unknown {
+  --kind: var(--line-strong);
+}
+
+/* Die gewählte Woche ist hinterlegt, wie heute in der Wochenkarte. */
+.history-chart button:hover:not(:disabled) .history-plot {
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
+}
+
+.history-chart button[aria-pressed='true'] .history-plot {
+  background: var(--raised);
+}
+
+.history-value {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 4px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: inherit;
+}
+
+.history-month {
+  height: var(--month-height);
+  padding: 6px 0 0 2px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+/* Hilfslinien und y-Achse rechts. --at: Anteil an der Höhe der Achse. */
+.history-grid,
+.history-average {
+  position: absolute;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.history-grid {
+  bottom: calc(var(--month-height) + 2px);
+  height: var(--bar-height);
+}
+
+.history-grid > span,
+.history-average {
+  position: absolute;
+  right: var(--axis-width);
+  left: 0;
+  height: 0;
+  border-top: 1px solid var(--line);
+}
+
+.history-grid > span {
+  bottom: calc(var(--at) * 100%);
+}
+
+.history-average {
+  z-index: 2;
+  bottom: calc(var(--month-height) + 2px + var(--at) * var(--bar-height));
+  border-top: 2px dashed var(--muted);
+}
+
+/* Beschriftung rechts neben der Linie */
+.history-grid > span > span,
+.history-average > span {
+  position: absolute;
+  left: 100%;
+  padding-left: 8px;
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--muted);
+  transform: translateY(-50%);
 }
 
 .chart-tooltip {
   position: absolute;
-  bottom: calc(100% - 20px);
+  bottom: calc(100% - 12px);
   left: 50%;
-  z-index: 1;
+  z-index: 3;
   display: none;
   flex-direction: column;
   padding: 10px 14px;
@@ -2666,18 +3021,25 @@ fieldset.plain,
   color: var(--text);
 }
 
-.week-chart li:hover .chart-tooltip,
-.week-chart li:focus-visible .chart-tooltip {
+/* Der Tooltip folgt der Maus. Per Tastatur zeigt ihn die Woche mit dem Fokus, aber nicht
+   nach einem Klick, sonst blieben zwei offen. */
+.history-chart li:hover .chart-tooltip,
+.history-chart li:has(button:focus-visible) .chart-tooltip {
   display: flex;
 }
 
+.history-chart ol:hover li:not(:hover) .chart-tooltip,
+.history-chart li:has(button:disabled) .chart-tooltip {
+  display: none;
+}
+
 /* Am Rand zeigt der Tooltip nach innen, damit er nicht abgeschnitten wird. */
-.week-chart li:nth-child(-n + 2) .chart-tooltip {
+.history-chart li:nth-child(-n + 3) .chart-tooltip {
   left: 0;
   transform: none;
 }
 
-.week-chart li:nth-last-child(-n + 2) .chart-tooltip {
+.history-chart li:nth-last-child(-n + 3) .chart-tooltip {
   right: 0;
   left: auto;
   transform: none;
@@ -2793,39 +3155,47 @@ fieldset.plain,
     font-size: 0.8rem;
   }
 
-  .key-figures {
+  .week-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 8px;
   }
 
-  .key-figure {
-    padding: 14px;
+  .week-stat {
+    padding: 12px 14px;
   }
 
-  .key-figure .value {
-    font-size: 1.45rem;
+  .day-track {
+    height: 72px;
   }
 
-  .key-figure dt,
-  .key-figure .note {
-    font-size: 0.85rem;
+  .day-distance {
+    font-size: 0.8rem;
   }
 
-  .week-chart .plot {
-    height: 170px;
+  .history-chart {
+    --bar-height: 140px;
   }
 
-  .week-chart .bar-value {
-    font-size: 0.78rem;
+
+  .history-value {
+    font-size: 0.75rem;
   }
 
-  .week-chart .tick,
-  .week-chart .tick-note {
-    font-size: 0.68rem;
+  .history-chart {
+    --axis-width: 40px;
+  }
+
+  .history-month {
+    font-size: 0.72rem;
   }
 }
 
 @media (max-width: 560px) {
+  /* Zu breit für die schmalen Spalten. Den Wert zeigt die Woche oben. */
+  .history-value {
+    display: none;
+  }
+
   /* Logo und Aktionen oben, die Navigation darunter über die volle Breite. */
   .header nav {
     order: 1;
