@@ -21,6 +21,20 @@ export function forgetOpened(): void {
   opened = null
 }
 
+let deleted: string | null = null
+
+/** Nach dem Löschen eines Laufs, damit die Liste es bestätigen kann (US-12). */
+export function rememberDeleted(name: string): void {
+  deleted = name
+}
+
+/** Name des eben gelöschten Laufs, nur einmal. */
+export function takeDeleted(): string | null {
+  const name = deleted
+  deleted = null
+  return name
+}
+
 export function getSavedQuery(): string {
   return savedQuery
 }

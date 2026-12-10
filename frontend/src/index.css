@@ -1187,6 +1187,95 @@ fieldset.plain,
   }
 }
 
+/* Löschen mit Rückfrage (US-12) */
+
+.button.danger {
+  border-color: var(--error);
+  color: var(--bg);
+  background: var(--error);
+}
+
+.button.danger:hover {
+  border-color: #ffd3cb;
+  background: #ffd3cb;
+}
+
+.button.secondary.danger {
+  border-color: var(--line-strong);
+  color: var(--error);
+  background: none;
+}
+
+.button.secondary.danger:hover {
+  border-color: var(--error);
+}
+
+.confirm-delete {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 62ch;
+  padding: 16px 18px;
+  border: 2px solid var(--error);
+  border-radius: 16px;
+}
+
+.confirm-delete p {
+  margin: 0;
+}
+
+.confirm-delete-question {
+  font-weight: 700;
+}
+
+.confirm-delete-details {
+  color: var(--muted);
+}
+
+.confirm-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.button .trash-icon {
+  flex: none;
+  margin-right: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.detail-delete {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.your-data {
+  margin-top: 24px;
+}
+
+.your-data h2 {
+  margin: 0 0 8px;
+}
+
+.your-data > p {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.deleted-note {
+  order: 3;
+  flex-basis: 100%;
+  margin: 0;
+  font-weight: 600;
+}
+
 /* Einstellung im Profil (US-10). */
 .ai-settings {
   margin-top: 24px;

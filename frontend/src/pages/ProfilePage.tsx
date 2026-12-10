@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { deleteEverything } from '../api/data'
 import { fetchProfile, saveProfile, type Goal } from '../api/profile'
 import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
+import ConfirmDelete from '../components/ConfirmDelete'
 import { currentRoute, currentSection, navigateTo } from '../routing'
 
 const GOALS: Choice<Goal>[] = [
@@ -212,6 +214,29 @@ function ProfilePage() {
       </div>
 
       <AiSettings onLoaded={() => setIsAiLoaded(true)} />
+
+      <section className="card your-data" aria-labelledby="data-heading">
+        <h2 id="data-heading">Deine Daten</h2>
+        <p>
+          Hier löschst du alles, was die App über dich gespeichert hat: dein Profil, deine Läufe
+          mit Strecken und Messpunkten, deine Anpassungen und Hinweise an den Coach, dein
+          Feedback und deine Einstellungen zur KI. Danach startest du wie beim ersten Öffnen.
+        </p>
+        <ConfirmDelete
+          label="Alle Daten löschen"
+          question="Wirklich alle Daten löschen?"
+          confirmLabel="Alles endgültig löschen"
+          onConfirm={async () => {
+            await deleteEverything()
+            navigateTo('heute')
+          }}
+        >
+          <p>
+            Das lässt sich nicht rückgängig machen. Deine Lauf-Dateien kannst du danach wieder
+            importieren.
+          </p>
+        </ConfirmDelete>
+      </section>
     </>
   )
 }

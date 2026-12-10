@@ -16,7 +16,7 @@ from app.activity_import.backfill import fill_missing_values
 from app.ai_client import ChatClient, client_from_env
 from app.config import get_db_path
 from app.database import check_db, create_db_engine, init_db
-from app.routers import activities, ai, dashboard, profile, today
+from app.routers import activities, ai, dashboard, data, profile, today
 
 
 def create_app(db_path: Path | None = None, ai_client: ChatClient | None = None) -> FastAPI:
@@ -40,6 +40,7 @@ def create_app(db_path: Path | None = None, ai_client: ChatClient | None = None)
     app.include_router(dashboard.router)
     app.include_router(today.router)
     app.include_router(ai.router)
+    app.include_router(data.router)
 
     @app.get("/api/health")
     def health(request: Request) -> dict[str, str]:

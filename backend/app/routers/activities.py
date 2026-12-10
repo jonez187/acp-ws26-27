@@ -3,9 +3,9 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.activity_detail import build_detail
@@ -13,7 +13,14 @@ from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
 from app.coach.training import History, Intervals, classify_runs
 from app.database import SessionDep
-from app.models import PROFILE_ID, Activity, ActivityDetailsRecord, PlannedWorkout, Profile
+from app.models import (
+    PROFILE_ID,
+    Activity,
+    ActivityDetailsRecord,
+    AiExplanation,
+    PlannedWorkout,
+    Profile,
+)
 from app.schemas import (
     ActivityData,
     ActivityDetailData,
@@ -97,6 +104,25 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
         elevation_gain_m=detail.elevation_gain_m,
         elevation_loss_m=detail.elevation_loss_m,
     )
+
+
+@router.delete("/{activity_id}", status_code=204)
+def delete_activity(activity_id: int, session: SessionDep) -> Response:
+    """Löscht einen Lauf samt Messpunkten (US-12). Danach lässt er sich wieder importieren.
+
+    Gespeicherte Erklärungen der KI werden mit gelöscht, sie können Angaben zu dem Lauf
+    enthalten. Gebraucht werden sie nur als Zwischenspeicher.
+    """
+    activity = session.get(Activity, activity_id)
+    if activity is None:
+        raise HTTPException(404, "Diesen Lauf gibt es nicht.")
+    session.execute(
+        delete(ActivityDetailsRecord).where(ActivityDetailsRecord.activity_id == activity_id)
+    )
+    session.execute(delete(AiExplanation))
+    session.delete(activity)
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.patch("/{activity_id}")

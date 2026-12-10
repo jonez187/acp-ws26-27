@@ -2,10 +2,11 @@
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session
 
 
@@ -14,11 +15,35 @@ class Base(DeclarativeBase):
 
 
 def create_db_engine(db_path: Path) -> Engine:
-    return create_engine(
+    engine = create_engine(
         f"sqlite:///{db_path.as_posix()}",
         # FastAPI kann Anfragen in verschiedenen Threads bearbeiten.
         connect_args={"check_same_thread": False},
     )
+
+    @event.listens_for(engine, "connect")
+    def overwrite_deleted(connection: Any, _: Any) -> None:
+        # Gelöschtes wird mit Nullen überschrieben. Sonst bliebe es in der Datei lesbar,
+        # bis SQLite den Platz neu vergibt (US-12).
+        connection.execute("PRAGMA secure_delete = ON")
+
+    return engine
+
+
+def clear_db(engine: Engine) -> None:
+    """Leert alle Tabellen der Datei, auch solche aus früheren Versionen (US-12).
+
+    Danach wird die Datei verkleinert. Klappt das nicht, weil gerade eine andere Anfrage
+    liest, ist trotzdem alles gelöscht, siehe secure_delete.
+    """
+    with engine.begin() as connection:
+        for table in inspect(connection).get_table_names():
+            connection.execute(text(f'DELETE FROM "{table}"'))
+    try:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.exec_driver_sql("VACUUM")
+    except OperationalError:
+        pass
 
 
 def init_db(engine: Engine, db_path: Path) -> None:

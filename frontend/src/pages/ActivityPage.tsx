@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
-import { rememberOpened } from '../activityList'
-import { fetchActivity, type Activity, type ActivityDetail } from '../api/activities'
+import { forgetOpened, rememberDeleted, rememberOpened } from '../activityList'
+import { deleteActivity, fetchActivity, type Activity, type ActivityDetail } from '../api/activities'
 import { HttpError } from '../api/client'
 import type { Intervals } from '../api/today'
 import ActivityName from '../components/ActivityName'
+import ConfirmDelete from '../components/ConfirmDelete'
 import MetricChart from '../components/MetricChart'
 import RouteTrace from '../components/RouteTrace'
 import SplitsTable from '../components/SplitsTable'
 import Toggle from '../components/Toggle'
 import { formatDuration, formatKilometers, formatNumber, formatWeekdayTime } from '../format'
 import { availableMetrics, METRICS, type Metric } from '../metrics'
-import { hrefFor } from '../routing'
+import { hrefFor, navigateTo } from '../routing'
 import { RUN_KINDS } from '../sessions'
+import { nameByTimeOfDay } from '../weeks'
 
 type LoadState =
   | { kind: 'loading' }
@@ -224,6 +226,25 @@ function Detail({ detail, onRenamed }: DetailProps) {
           deshalb nicht.
         </p>
       )}
+
+      <footer className="detail-delete">
+        <ConfirmDelete
+          label="Lauf löschen"
+          question="Diesen Lauf wirklich löschen?"
+          confirmLabel="Endgültig löschen"
+          onConfirm={async () => {
+            await deleteActivity(activity.id)
+            forgetOpened()
+            rememberDeleted(activity.title ?? nameByTimeOfDay(activity.start_time))
+            navigateTo('aktivitaeten')
+          }}
+        >
+          <p>
+            Er verschwindet mit Strecke und Messpunkten aus der App. Mit der Datei kannst du ihn
+            später wieder importieren.
+          </p>
+        </ConfirmDelete>
+      </footer>
     </article>
   )
 }

@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { forgetOpened, getOpened, getSavedQuery, matchesQuery, saveQuery } from '../activityList'
+import {
+  forgetOpened,
+  getOpened,
+  getSavedQuery,
+  matchesQuery,
+  saveQuery,
+  takeDeleted,
+} from '../activityList'
 import { fetchActivities, type Activity } from '../api/activities'
 import ActivityItem from '../components/ActivityItem'
 import { formatDistance, formatHours, formatLongDate } from '../format'
@@ -31,6 +38,9 @@ function ActivitiesPage() {
   const [query, setQuery] = useState(getSavedQuery)
   // Zurück aus einem Lauf: Dort geht es weiter, wo man ihn geöffnet hat.
   const [opened] = useState(getOpened)
+  // Nach dem Löschen eines Laufs auf dessen Seite.
+  const [deleted] = useState(takeDeleted)
+  const deletedNote = useRef<HTMLParagraphElement>(null)
   const searchId = useId()
   const searchField = useRef<HTMLInputElement>(null)
 
@@ -48,6 +58,11 @@ function ActivitiesPage() {
     setState({ kind: 'loading' })
     setAttempt((current) => current + 1)
   }
+
+  useEffect(() => {
+    // Der Knopf zum Löschen ist weg, per Tastatur geht es hier weiter.
+    deletedNote.current?.focus()
+  }, [])
 
   useEffect(() => {
     if (state.kind !== 'ready' || opened === null) return
@@ -87,6 +102,11 @@ function ActivitiesPage() {
             </p>
           )}
         </div>
+        {deleted && (
+          <p ref={deletedNote} className="ok deleted-note" role="status" tabIndex={-1}>
+            „{deleted}“ wurde gelöscht.
+          </p>
+        )}
         {hasRuns && (
           <div className="activity-search" role="search">
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">

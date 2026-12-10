@@ -1,4 +1,4 @@
-import { requestJson } from './client'
+import { request, requestJson } from './client'
 import type { Intervals, RunKind } from './today'
 
 export type ImportStatus = 'imported' | 'imported_with_note' | 'skipped' | 'error'
@@ -75,6 +75,11 @@ export async function importFile(file: File): Promise<ImportResult[]> {
 /** Alle gespeicherten Läufe, die neuesten zuerst. */
 export function fetchActivities(signal: AbortSignal): Promise<Activity[]> {
   return requestJson<Activity[]>('/api/activities', { signal })
+}
+
+/** Löscht einen Lauf samt Messpunkten (US-12). */
+export function deleteActivity(id: number): Promise<void> {
+  return request(`/api/activities/${id}`, { method: 'DELETE' })
 }
 
 /** Ändert den Namen. Ein leerer Name stellt den aus der Datei wieder her. */
