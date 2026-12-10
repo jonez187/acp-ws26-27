@@ -9,6 +9,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.coach.rhythm import Rhythm
+from app.coach.rules import recommend
 from app.coach.training import History, Run
 
 WEDNESDAY = date(2026, 12, 2)
@@ -272,3 +273,13 @@ def test_no_weekday_left_for_a_long_run() -> None:
     pattern: dict[int, Spec] = {MI: (40, True), DO: (40, False), SA: (40, True)}
 
     assert rhythm(pattern=pattern).long_run_weekday() is None
+
+
+def test_third_hard_day_in_seven_days_becomes_easy() -> None:
+    """Wer Mo, Mi und Fr hart läuft, bekommt am dritten harten Tag einen lockeren Lauf."""
+    friday = date(2026, 12, 4)
+    pattern: dict[int, Spec] = {MO: (40, True), MI: (40, True), FR: (40, True), SO: (60, False)}
+
+    result = recommend("10k", History(friday, make_runs(pattern=pattern, day=friday)), True)
+
+    assert (result.rule, result.session.kind) == ("hard_limit", "easy")

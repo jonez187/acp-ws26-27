@@ -286,9 +286,11 @@ SHORT_WEEKS: list[RunSpec] = [(27, 45), (26, 45), (24, 45), (9, 45), (3, 45)]
 @pytest.mark.parametrize(
     ("long_runs", "expected"),
     [
-        # Bei zwei zählt der kürzere, bei drei der mittlere.
-        ([(92), (77)], (75, 80)),
-        ([90, 75, 60], (75, 80)),
+        # 5 Minuten länger als der letzte, Ausreißer nach oben zählen höchstens 5 Minuten
+        # mehr als der mittlere der letzten drei.
+        ([(92), (77)], (80, 85)),
+        ([60, 65, 70], (70, 75)),
+        ([60, 60, 120], (65, 70)),
         # Höchstens 150 Minuten.
         ([160], (145, 150)),
     ],

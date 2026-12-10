@@ -46,6 +46,7 @@ RuleId = Literal[
     "rhythm_easy",
     "long_run_due",
     "hard_run_due",
+    "hard_limit",
     "easy",
     "make_up",
     "hard_offer",
@@ -62,6 +63,8 @@ MIN_RUNS, MIN_RUNS_DAYS = 3, 14
 WEEK_BEFORE = 6
 VOLUME_FACTOR = 1.3
 MIN_LONGEST_FOR_HARD = 40
+# Höchstens so viele harte Einheiten in 7 Tagen, auch wenn der Rhythmus mehr hat.
+MAX_HARD_PER_WEEK = 2
 # Harte Einheiten ohne erkannten Rhythmus gibt es erst nach regelmäßigen Wochen.
 REGULAR_RUN_DAYS, REGULAR_WEEKS = 2, 3
 GOALS_WITH_LONG_RUN = {"half_marathon": "Halbmarathon", "marathon": "Marathon"}
@@ -76,8 +79,8 @@ STEP = 5
 GENERAL, GENERAL_SHORT, GENERAL_MIN_LONGEST = (30, 45), (20, 30), 30
 EASY_FACTORS, SHORT_FACTORS = (0.9, 1.1), (0.6, 0.75)
 SHORT_MINIMUM = (20, 25)
-# Bezogen auf die letzten langen Läufe. Der lange Lauf wächst also höchstens langsam.
-LONG_FACTORS = (0.95, 1.05)
+# Um so viel wird der lange Lauf länger als der letzte.
+LONG_INCREASE = 5
 # Der erste lange Lauf, bezogen auf die Grenze, ab der ein Lauf lang ist.
 FIRST_LONG_FACTOR = 1.1
 # Bei weniger Zeit ein lockerer Lauf dieser Länge, aber nie länger als geplant.
@@ -385,6 +388,8 @@ def _rhythm_hard(situation: Situation) -> Recommendation | None:
     if situation.habit != "hard":
         return None
     history = situation.history
+    if _hard_limit_reached(history):
+        return _hard_limit(situation)
     workout = next_workout(history)
     return Recommendation(
         rule="rhythm_hard",
@@ -393,6 +398,24 @@ def _rhythm_hard(situation: Situation) -> Recommendation | None:
         alternatives=[_easy_session(history), *_easier(history)],
         facts=[_habit_fact(situation, "hard"), *workout.facts],
         used_runs=_habit_runs(situation, "hard"),
+    )
+
+
+def _hard_limit(situation: Situation) -> Recommendation:
+    """Ein harter Tag im Rhythmus, aber die Woche hatte schon genug harte Einheiten."""
+    history = situation.history
+    hard = [run for run in history.between(1, WEEK_BEFORE) if run.is_hard]
+    return Recommendation(
+        rule="hard_limit",
+        rule_text=f"schon {MAX_HARD_PER_WEEK} harte Einheiten in den 6 Tagen davor",
+        session=_easy_session(history),
+        alternatives=_easier(history),
+        facts=[
+            _habit_fact(situation, "hard"),
+            f"{_since(history, WEEK_BEFORE)}: {len(hard)} harte Einheiten",
+            f"Mehr als {MAX_HARD_PER_WEEK} in 7 Tagen lassen zu wenig Zeit zur Erholung.",
+        ],
+        used_runs=hard,
     )
 
 
@@ -524,6 +547,8 @@ def _proposal(
         return None
     if any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history):
         return None
+    if rhythm.missed.kind == "hard" and _hard_limit_reached(history):
+        return None
     return Proposal(
         kind="make_up",
         session=_session_of_kind(history, rhythm.missed.kind),
@@ -622,9 +647,11 @@ def _short_session(history: History) -> Session:
 def _long_session(history: History) -> Session:
     threshold = history.long_threshold
     if history.last_long_runs:
-        # Der mittlere ignoriert Ausreißer und lässt den langen Lauf nicht jede Woche wachsen.
-        base = median_low(run.minutes for run in history.last_long_runs)
-        low, high = max(LONG_FACTORS[0] * base, threshold), LONG_FACTORS[1] * base
+        # Vom letzten langen Lauf aus wächst er um LONG_INCREASE. Ein Ausreißer nach oben, etwa
+        # ein Wettkampf, zählt höchstens so viel wie der mittlere der letzten plus LONG_INCREASE.
+        middle = median_low(run.minutes for run in history.last_long_runs)
+        base = min(history.last_long_runs[-1].minutes, middle + LONG_INCREASE)
+        low, high = max(base, threshold), base + LONG_INCREASE
     else:
         low, high = threshold, FIRST_LONG_FACTOR * threshold
     # Aufgerundet, damit auch die untere Grenze danach als langer Lauf zählt.
@@ -661,6 +688,11 @@ def _days(runs: list[Run]) -> set[date]:
 
 def _regular_weeks(history: History) -> list[set[date]]:
     return [days for days in map(_days, history.weeks) if len(days) >= REGULAR_RUN_DAYS]
+
+
+def _hard_limit_reached(history: History) -> bool:
+    """Mit einer harten Einheit heute wären es mehr als MAX_HARD_PER_WEEK in 7 Tagen."""
+    return sum(1 for run in history.between(1, WEEK_BEFORE) if run.is_hard) >= MAX_HARD_PER_WEEK
 
 
 def _has_long_run(history: History) -> bool:
