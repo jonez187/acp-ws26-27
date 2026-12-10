@@ -1,3 +1,5 @@
+import { useIndicator } from '../motion'
+
 type Props<T extends string> = {
   /** Wofür die Auswahl steht, für Screenreader. */
   label: string
@@ -9,8 +11,15 @@ type Props<T extends string> = {
 
 /** Umschalter zwischen Ansichten, z. B. Puls, Pace und Höhe. */
 function Toggle<T extends string>({ label, options, value, onChange }: Props<T>) {
+  const marker = useIndicator<HTMLDivElement>('button[aria-pressed="true"]', value)
+
   return (
-    <div className="toggle" role="group" aria-label={label}>
+    <div ref={marker.ref} className="toggle" role="group" aria-label={label}>
+      <span
+        className={`toggle-marker${marker.isReady ? ' ready' : ''}`}
+        style={marker.style}
+        aria-hidden="true"
+      />
       {options.map((option) => (
         <button
           key={option.value}

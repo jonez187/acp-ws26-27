@@ -20,6 +20,8 @@ import SessionCard from '../components/SessionCard'
 import WeekStrip from '../components/WeekStrip'
 import { formatDistance, formatLongDay } from '../format'
 import { hrefFor } from '../routing'
+import Skeleton from '../components/Skeleton'
+import TrackMark from '../components/TrackMark'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; today: Today }
 
@@ -49,7 +51,7 @@ function Content({ content, onDecide, onReact, onNote, onRate }: ContentProps) {
 
       {proposal && (
         <ProposalCard
-          key={content.day}
+          key={`proposal-${content.day}`}
           proposal={proposal}
           day={dayLabel.toLowerCase()}
           onDecide={onDecide}
@@ -70,7 +72,7 @@ function Content({ content, onDecide, onReact, onNote, onRate }: ContentProps) {
       />
 
       <RecommendationFeedback
-        key={content.day}
+        key={`feedback-${content.day}`}
         feedback={content.feedback}
         onSend={(rating, comment) => onRate(rating, comment, textSource)}
       />
@@ -163,14 +165,12 @@ function TodayPage() {
       <h1>Heute</h1>
 
       {state.kind === 'loading' && (
-        <p className="subtitle" role="status">
-          Deine Empfehlung wird geladen …
-        </p>
+        <Skeleton variant="today" label="Deine Empfehlung wird geladen …" />
       )}
 
       {state.kind === 'error' && (
         <div role="alert">
-          <p className="error">Deine Empfehlung konnte nicht geladen werden. Läuft das Backend?</p>
+          <p className="error">Deine Empfehlung konnte gerade nicht geladen werden. Versuch es gleich noch einmal.</p>
           <button type="button" className="button secondary" onClick={retry}>
             Erneut versuchen
           </button>
@@ -179,6 +179,7 @@ function TodayPage() {
 
       {state.kind === 'ready' && state.today.missing === 'profile' && (
         <section className="card empty-state">
+          <TrackMark />
           <h2>Zuerst dein Profil</h2>
           <p>Mit deinem Ziel kann der Coach etwas Passendes empfehlen.</p>
           <a className="button" href={hrefFor('profil')}>
@@ -189,6 +190,7 @@ function TodayPage() {
 
       {state.kind === 'ready' && state.today.missing === 'runs' && (
         <section className="card empty-state">
+          <TrackMark />
           <h2>Noch keine Läufe</h2>
           <p>Importiere deine Läufe, dann bekommst du hier deine Empfehlung.</p>
           <a className="button" href={hrefFor('import')}>

@@ -59,8 +59,9 @@ function ConfirmDelete({ label, question, children, confirmLabel, onConfirm }: P
     return (
       <button
         ref={openButton}
+        key="ask"
         type="button"
-        className="button secondary danger"
+        className="button secondary danger reveal"
         onClick={() => {
           setIsAsking(true)
           focusNext.current = 'cancel'
@@ -74,7 +75,8 @@ function ConfirmDelete({ label, question, children, confirmLabel, onConfirm }: P
 
   return (
     <div
-      className="confirm-delete"
+      key="confirm"
+      className="confirm-delete reveal"
       role="group"
       aria-labelledby={`${id}-question`}
       aria-describedby={`${id}-details`}

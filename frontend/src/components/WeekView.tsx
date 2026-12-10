@@ -10,6 +10,7 @@ import {
   formatShortWeekday,
   formatWeekdayTime,
 } from '../format'
+import { useDirection } from '../motion'
 import { addDays, rememberWeek, type Comparison } from '../progress'
 import { activityHref } from '../routing'
 import { RUN_KINDS } from '../sessions'
@@ -18,6 +19,8 @@ import ActivityItem from './ActivityItem'
 
 type Props = {
   week: ProgressWeek
+  /** Stelle der Woche, damit sie aus der richtigen Richtung hereingleitet. */
+  position: number
   title: string
   /** Zeitraum oder wie lange die Woche her ist. */
   note: string
@@ -32,6 +35,10 @@ type Props = {
 
 const LEGEND: RunKind[] = ['easy', 'long', 'hard', 'unknown']
 
+function weeksText(count: number): string {
+  return count === 1 ? 'der Woche' : `der ${count} Wochen`
+}
+
 function Stat({ label, value, average }: { label: string; value: string; average: string | null }) {
   return (
     <div className="week-stat">
@@ -43,7 +50,9 @@ function Stat({ label, value, average }: { label: string; value: string; average
 }
 
 /** Eine Kalenderwoche: Summen, Tage von Montag bis Sonntag und ihre Läufe (US-14). */
-function WeekView({ week, title, note, today, comparison, onOlder, onNewer, onLatest }: Props) {
+function WeekView(props: Props) {
+  const { week, position, title, note, today, comparison, onOlder, onNewer, onLatest } = props
+  const direction = useDirection(position, week.start)
   const days = Array.from({ length: 7 }, (_, index) => {
     const day = addDays(week.start, index)
     const runs = week.runs.filter((run) => run.day === day)
@@ -62,7 +71,7 @@ function WeekView({ week, title, note, today, comparison, onOlder, onNewer, onLa
           type="button"
           className="week-nav"
           aria-label="Vorherige Woche"
-          disabled={!onOlder}
+          aria-disabled={!onOlder}
           onClick={onOlder ?? undefined}
         >
           <Chevron direction="left" />
@@ -75,7 +84,7 @@ function WeekView({ week, title, note, today, comparison, onOlder, onNewer, onLa
           type="button"
           className="week-nav"
           aria-label="Nächste Woche"
-          disabled={!onNewer}
+          aria-disabled={!onNewer}
           onClick={onNewer ?? undefined}
         >
           <Chevron direction="right" />
@@ -87,111 +96,124 @@ function WeekView({ week, title, note, today, comparison, onOlder, onNewer, onLa
         </button>
       )}
 
-      <dl className="week-stats">
-        <Stat
-          label="Distanz"
-          value={formatDistance(week.distance_m)}
-          average={comparison && formatDistance(comparison.distance_m)}
-        />
-        <Stat
-          label="Zeit"
-          value={formatHours(week.moving_time_s)}
-          average={comparison && formatHours(comparison.moving_time_s)}
-        />
-        <Stat
-          label="Höhenmeter"
-          value={week.elevation_gain_m === null ? '–' : `${Math.round(week.elevation_gain_m)} m`}
-          average={
-            comparison?.elevation_gain_m != null
-              ? `${Math.round(comparison.elevation_gain_m)} m`
-              : null
-          }
-        />
-        <Stat
-          label="Läufe"
-          value={String(runCount)}
-          average={comparison && formatNumber(comparison.run_count)}
-        />
-      </dl>
-      <p className="hint">
-        {comparison
-          ? `Ø: Schnitt ${comparison.week_count === 1 ? 'der Woche' : `der ${comparison.week_count} Wochen`} davor. Zeit ohne Pausen.`
-          : 'Zeit ohne Pausen. Ein Vergleich kommt, sobald es eine Woche davor mit Läufen gibt.'}
-      </p>
+      {/* Kopf und Knöpfe bleiben stehen, damit der Fokus nicht verloren geht. */}
+      <div key={week.start} className={`week-body page-enter ${direction}`}>
+        <dl className="week-stats">
+          <Stat
+            label="Distanz"
+            value={formatDistance(week.distance_m)}
+            average={comparison && formatDistance(comparison.distance_m)}
+          />
+          <Stat
+            label="Zeit"
+            value={formatHours(week.moving_time_s)}
+            average={comparison && formatHours(comparison.moving_time_s)}
+          />
+          <Stat
+            label="Höhenmeter"
+            value={
+              week.elevation_gain_m === null ? '–' : `${Math.round(week.elevation_gain_m)} m`
+            }
+            average={
+              comparison?.elevation_gain_m != null
+                ? `${Math.round(comparison.elevation_gain_m)} m`
+                : null
+            }
+          />
+          <Stat
+            label="Läufe"
+            value={String(runCount)}
+            average={comparison && formatNumber(comparison.run_count)}
+          />
+        </dl>
+        <p className="hint">
+          {comparison
+            ? `Ø: Schnitt ${weeksText(comparison.week_count)} davor. Zeit ohne Pausen.`
+            : 'Zeit ohne Pausen. Ein Vergleich kommt, sobald es eine Woche davor mit Läufen gibt.'}
+        </p>
 
-      <ol className="week-days">
-        {days.map(({ day, runs, distance }) => (
-          <li
-            key={day}
-            aria-current={day === today ? 'date' : undefined}
-            className={day > today ? 'future' : undefined}
-          >
-            <span className="visually-hidden">
-              {formatLongDay(day)}
-              {runs.length === 0 && ': kein Lauf'}
-            </span>
-            <span className="day-track">
-              {runs.length === 0 && <span className="day-none" aria-hidden="true" />}
-              {runs.map(({ activity, kind }) => {
-                const name = activity.title ?? nameByTimeOfDay(activity.start_time)
-                const share = longest > 0 ? activity.distance_m / longest : 0
-                return (
-                  <a
-                    key={activity.id}
-                    className={`day-bar ${kind}`}
-                    href={activityHref(activity.id, 'fortschritt')}
-                    onClick={open}
-                    style={{ height: `${Math.max(share, 0.08) * 100}%` }}
-                    aria-label={`${name}, ${formatDistance(activity.distance_m)}, ${RUN_KINDS[kind]}`}
-                  >
-                    <span className="chart-tooltip" aria-hidden="true">
-                      <strong>{name}</strong>
-                      <span>{formatWeekdayTime(activity.start_time)}</span>
-                      <span>
-                        {formatDistance(activity.distance_m)},{' '}
-                        {formatDurationShort(activity.moving_time_s)},{' '}
-                        {formatPace(activity.avg_pace_s_per_km)}
+        <ol className="week-days">
+          {days.map(({ day, runs, distance }) => (
+            <li
+              key={day}
+              aria-current={day === today ? 'date' : undefined}
+              className={day > today ? 'future' : undefined}
+            >
+              <span className="visually-hidden">
+                {formatLongDay(day)}
+                {runs.length === 0 && ': kein Lauf'}
+              </span>
+              <span className="day-track">
+                {runs.length === 0 && <span className="day-none" aria-hidden="true" />}
+                {runs.map(({ activity, kind }) => {
+                  const name = activity.title ?? nameByTimeOfDay(activity.start_time)
+                  const share = longest > 0 ? activity.distance_m / longest : 0
+                  const label = `${formatDistance(activity.distance_m)}, ${RUN_KINDS[kind]}`
+                  return (
+                    <a
+                      key={activity.id}
+                      className={`day-bar ${kind}`}
+                      href={activityHref(activity.id, 'fortschritt')}
+                      onClick={open}
+                      style={{ height: `${Math.max(share, 0.08) * 100}%` }}
+                      aria-label={`${name}, ${label}`}
+                    >
+                      <span className="chart-tooltip" aria-hidden="true">
+                        <strong>{name}</strong>
+                        <span>{formatWeekdayTime(activity.start_time)}</span>
+                        <span>
+                          {formatDistance(activity.distance_m)},{' '}
+                          {formatDurationShort(activity.moving_time_s)},{' '}
+                          {formatPace(activity.avg_pace_s_per_km)}
+                        </span>
+                        <span className="tooltip-kind">
+                          <span className={`kind-swatch ${kind}`} />
+                          {RUN_KINDS[kind]}
+                        </span>
                       </span>
-                      <span className="tooltip-kind">
-                        <span className={`kind-swatch ${kind}`} />
-                        {RUN_KINDS[kind]}
-                      </span>
-                    </span>
-                  </a>
-                )
-              })}
-            </span>
-            <span className="week-day" aria-hidden="true">
-              {formatShortWeekday(day)}
-            </span>
-            <span className="day-distance" aria-hidden="true">
-              {runs.length > 0 ? formatNumber(distance / 1000) : ''}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {kinds.length > 0 && (
-        <ul className="kind-legend" aria-hidden="true">
-          {kinds.map((kind) => (
-            <li key={kind}>
-              <span className={`kind-swatch ${kind}`} />
-              {RUN_KINDS[kind]}
+                    </a>
+                  )
+                })}
+              </span>
+              <span className="week-day" aria-hidden="true">
+                {formatShortWeekday(day)}
+              </span>
+              <span className="day-distance" aria-hidden="true">
+                {runs.length > 0 ? formatNumber(distance / 1000) : ''}
+              </span>
             </li>
           ))}
-        </ul>
-      )}
+        </ol>
+        {kinds.length > 0 && (
+          <ul className="kind-legend" aria-hidden="true">
+            {kinds.map((kind) => (
+              <li key={kind}>
+                <span className={`kind-swatch ${kind}`} />
+                {RUN_KINDS[kind]}
+              </li>
+            ))}
+          </ul>
+        )}
 
-      {runCount > 0 ? (
-        <ul className="week-runs">
-          {week.runs.map((run) => (
-            <ActivityItem key={run.activity.id} run={run.activity} from="fortschritt" onOpen={open} />
-          ))}
-        </ul>
-      ) : (
-        <p className="week-empty">
-          {isRunning ? 'Diese Woche bist du noch nicht gelaufen.' : 'In dieser Woche bist du nicht gelaufen.'}
-        </p>
-      )}
+        {runCount > 0 ? (
+          <ul className="week-runs">
+            {week.runs.map((run) => (
+              <ActivityItem
+                key={run.activity.id}
+                run={run.activity}
+                from="fortschritt"
+                onOpen={open}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="week-empty">
+            {isRunning
+              ? 'Diese Woche bist du noch nicht gelaufen.'
+              : 'In dieser Woche bist du nicht gelaufen.'}
+          </p>
+        )}
+      </div>
     </section>
   )
 }

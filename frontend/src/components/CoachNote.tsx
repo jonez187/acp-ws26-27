@@ -7,6 +7,7 @@ import {
   type AiSettings,
 } from '../api/ai'
 import type { Note, NoteOutcome, Reaction } from '../api/today'
+import SmoothHeight from './SmoothHeight'
 
 type Props = {
   note: Note | null
@@ -97,116 +98,126 @@ function CoachNote({ note, reaction, day, onSend }: Props) {
 
   if (!isEditing && note) {
     return (
-      <div className="coach-note">
-        <p role="status">
-          <strong>Dein Hinweis:</strong> „{note.text}“
-        </p>
-        {note.complaint && (
-          <p>Bei starken oder anhaltenden Beschwerden lass das bitte ärztlich abklären.</p>
-        )}
-        <div className="coach-note-actions">
-          <button
-            ref={changeButton}
-            type="button"
-            className="link-button"
-            aria-disabled={sending}
-            onClick={() => edit(note.text)}
-          >
-            Ändern
-          </button>
-          <button
-            type="button"
-            className="link-button"
-            aria-disabled={sending}
-            onClick={() => void send(null)}
-          >
-            Entfernen
-          </button>
-        </div>
-        {sendState === 'failed' && (
-          <p className="coach-note-problem" role="alert">
-            {PROBLEMS.failed}
+      <SmoothHeight className="coach-note-frame">
+        <div key="note" className="coach-note reveal">
+          <p role="status">
+            <strong>Dein Hinweis:</strong> „{note.text}“
           </p>
-        )}
-      </div>
+          {note.complaint && (
+            <p>Bei starken oder anhaltenden Beschwerden lass das bitte ärztlich abklären.</p>
+          )}
+          <div className="coach-note-actions">
+            <button
+              ref={changeButton}
+              type="button"
+              className="link-button"
+              aria-disabled={sending}
+              onClick={() => edit(note.text)}
+            >
+              Ändern
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              aria-disabled={sending}
+              onClick={() => void send(null)}
+            >
+              Entfernen
+            </button>
+          </div>
+          {sendState === 'failed' && (
+            <p className="coach-note-problem" role="alert">
+              {PROBLEMS.failed}
+            </p>
+          )}
+        </div>
+      </SmoothHeight>
     )
   }
 
   if (!isEditing) {
     return (
-      <div className="coach-note">
-        <button ref={openButton} type="button" className="coach-note-open" onClick={() => edit('')}>
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5Z" />
-            <path d="M8.5 8.5h7M8.5 11.5h4.5" />
-          </svg>
-          <span>
-            <span className="coach-note-title">
-              Sag dem Coach, was {day} los ist <span className="beta">Beta</span>
+      <SmoothHeight className="coach-note-frame">
+        <div key="open" className="coach-note reveal">
+          <button
+            ref={openButton}
+            type="button"
+            className="coach-note-open"
+            onClick={() => edit('')}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5Z" />
+              <path d="M8.5 8.5h7M8.5 11.5h4.5" />
+            </svg>
+            <span>
+              <span className="coach-note-title">
+                Sag dem Coach, was {day} los ist <span className="beta">Beta</span>
+              </span>
+              <span className="coach-note-sub">
+                Wenig Zeit, müde oder richtig Lust? Die Empfehlung passt sich an, im Rahmen der
+                Regeln.
+              </span>
             </span>
-            <span className="coach-note-sub">
-              Wenig Zeit, müde oder richtig Lust? Die Empfehlung passt sich an, im Rahmen der
-              Regeln.
-            </span>
-          </span>
-        </button>
-      </div>
+          </button>
+        </div>
+      </SmoothHeight>
     )
   }
 
   const needsConsent = !settings.note_consent
   return (
-    <form
-      className="coach-note"
-      onSubmit={(event) => {
-        event.preventDefault()
-        const text = draft.trim()
-        if (text) void send(text)
-        else textField.current?.focus()
-      }}
-    >
-      <div className="coach-note-heading">
-        <label htmlFor={`${id}-text`}>Was sollte der Coach {day} wissen?</label>
-        <span className="beta">Beta</span>
-      </div>
-      <textarea
-        ref={textField}
-        id={`${id}-text`}
-        rows={3}
-        maxLength={MAX_LENGTH}
-        value={draft}
-        aria-describedby={`${id}-hint`}
-        onChange={(event) => setDraft(event.target.value)}
-      />
-      <p id={`${id}-hint`} className="coach-note-hint">
-        Zum Beispiel wenig Zeit, schlecht geschlafen oder richtig Lust. Die KI wählt aus dem, was
-        die Regeln {day} erlauben.
-      </p>
-      {needsConsent && (
-        <div className="coach-note-consent">
-          <p>
-            <strong>Bevor dein Hinweis rausgeht:</strong> Er geht {destination(settings.host)}
-            {settings.model && ` (Modell ${modelName(settings.model)})`}, zusammen mit den Angaben
-            zu deiner Empfehlung. Schreib nur, was du teilen möchtest, denn auch Angaben zu deiner
-            Gesundheit gehen dann dorthin.
-          </p>
-          <p>
-            Gespeichert wird der Hinweis nur für diesen Tag. Widerrufen kannst du im Profil.
-          </p>
+    <SmoothHeight className="coach-note-frame">
+      <form
+        key="form"
+        className="coach-note reveal"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const text = draft.trim()
+          if (text) void send(text)
+          else textField.current?.focus()
+        }}
+      >
+        <div className="coach-note-heading">
+          <label htmlFor={`${id}-text`}>Was sollte der Coach {day} wissen?</label>
+          <span className="beta">Beta</span>
         </div>
-      )}
-      <div className="coach-note-actions">
-        <button type="submit" className="reaction-button primary" aria-disabled={sending}>
-          {sending ? 'Wird gesendet …' : needsConsent ? 'Einverstanden und senden' : 'Senden'}
-        </button>
-        <button type="button" className="link-button" aria-disabled={sending} onClick={cancel}>
-          Abbrechen
-        </button>
-      </div>
-      <p className="coach-note-problem" role="status">
-        {sending ? 'Die KI wählt passend zu deinem Hinweis …' : (PROBLEMS[sendState] ?? '')}
-      </p>
-    </form>
+        <textarea
+          ref={textField}
+          id={`${id}-text`}
+          rows={3}
+          maxLength={MAX_LENGTH}
+          value={draft}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <p id={`${id}-hint`} className="coach-note-hint">
+          Zum Beispiel wenig Zeit, schlecht geschlafen oder richtig Lust. Die KI wählt aus dem, was
+          die Regeln {day} erlauben.
+        </p>
+        {needsConsent && (
+          <div className="coach-note-consent">
+            <p>
+              <strong>Bevor dein Hinweis rausgeht:</strong> Er geht {destination(settings.host)}
+              {settings.model && ` (Modell ${modelName(settings.model)})`}, zusammen mit den Angaben
+              zu deiner Empfehlung. Schreib nur, was du teilen möchtest, denn auch Angaben zu deiner
+              Gesundheit gehen dann dorthin.
+            </p>
+            <p>Gespeichert wird der Hinweis nur für diesen Tag. Widerrufen kannst du im Profil.</p>
+          </div>
+        )}
+        <div className="coach-note-actions">
+          <button type="submit" className="reaction-button primary" aria-disabled={sending}>
+            {sending ? 'Wird gesendet …' : needsConsent ? 'Einverstanden und senden' : 'Senden'}
+          </button>
+          <button type="button" className="link-button" aria-disabled={sending} onClick={cancel}>
+            Abbrechen
+          </button>
+        </div>
+        <p className="coach-note-problem" role="status">
+          {sending ? 'Die KI wählt passend zu deinem Hinweis …' : (PROBLEMS[sendState] ?? '')}
+        </p>
+      </form>
+    </SmoothHeight>
   )
 }
 

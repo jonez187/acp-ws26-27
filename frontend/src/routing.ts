@@ -22,7 +22,7 @@ export function hrefFor(route: Route, section?: string): string {
  * Ein Lauf im Detail, z. B. #/aktivitaeten/12 (US-07). Mit from führt "Zurück" dorthin statt
  * zu allen Aktivitäten, z. B. #/aktivitaeten/12/fortschritt.
  */
-export function activityHref(id: number, from?: 'fortschritt'): string {
+export function activityHref(id: number, from?: 'fortschritt' | 'heute'): string {
   return hrefFor('aktivitaeten', from ? `${id}/${from}` : String(id))
 }
 

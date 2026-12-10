@@ -10,7 +10,7 @@ import RouteShape from './RouteShape'
 /** Der letzte Lauf, verlinkt zum Lauf im Detail (US-07). */
 function LastRun({ activity, kind }: { activity: Activity; kind: RunKind }) {
   return (
-    <a className="last-run" href={activityHref(activity.id)}>
+    <a className="last-run" href={activityHref(activity.id, 'heute')}>
       <RouteShape route={activity.route} />
       <span className="activity-body">
         <span className="activity-title">

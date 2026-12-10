@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { fetchProgress, type Progress } from '../api/progress'
 import WeekHistory from '../components/WeekHistory'
 import WeekView from '../components/WeekView'
 import { formatWeekRange } from '../format'
 import { comparisonFor, firstRunWeek, takeReturnWeek } from '../progress'
 import { hrefFor } from '../routing'
+import Skeleton from '../components/Skeleton'
+import TrackMark from '../components/TrackMark'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; progress: Progress }
-
 
 /** Wochen zum Blättern und der Verlauf über zwölf Wochen (US-14). */
 function ProgressPage() {
@@ -37,12 +39,10 @@ function ProgressPage() {
       <>
         <h1>Fortschritt</h1>
         {state.kind === 'loading' ? (
-          <p className="subtitle" role="status">
-            Deine Läufe werden geladen …
-          </p>
+          <Skeleton variant="progress" label="Deine Läufe werden geladen …" />
         ) : (
           <div role="alert">
-            <p className="error">Deine Läufe konnten nicht geladen werden. Läuft das Backend?</p>
+            <p className="error">Deine Läufe konnten gerade nicht geladen werden. Versuch es gleich noch einmal.</p>
             <button type="button" className="button secondary" onClick={retry}>
               Erneut versuchen
             </button>
@@ -61,6 +61,7 @@ function ProgressPage() {
       <>
         <h1>Fortschritt</h1>
         <section className="card empty-state">
+          <TrackMark />
           <h2>Noch keine Läufe</h2>
           <p>Importiere deine ersten Läufe, dann siehst du hier deine Wochen und ihren Verlauf.</p>
           <a className="button" href={hrefFor('import')}>
@@ -77,11 +78,24 @@ function ProgressPage() {
   const year = week.start.slice(0, 4)
   const dates = formatWeekRange(week.start) + (year === today.slice(0, 4) ? '' : ` ${year}`)
   const older = index < last - 1
-  const select = (target: number) => setSelected(target === last ? null : weeks[target].start)
+  function select(target: number, slide = true) {
+    const next = target === last ? null : weeks[target].start
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!slide || !document.startViewTransition || reduced || target === index) {
+      setSelected(next)
+      return
+    }
+    // Die alte Woche gleitet hinaus, die neue aus der Gegenrichtung herein, siehe index.css.
+    const root = document.documentElement
+    root.dataset.slide = target > index ? 'forward' : 'back'
+    const transition = document.startViewTransition(() => flushSync(() => setSelected(next)))
+    void transition.finished.finally(() => delete root.dataset.slide)
+  }
 
   function selectFromChart(target: number) {
-    select(target)
     const top = weekRef.current?.getBoundingClientRect().top ?? 0
+    // Wird dabei gescrollt, gleitet nichts, sonst verrutscht das Bild der alten Woche.
+    select(target, top >= 0)
     if (top < 0) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       weekRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
@@ -95,6 +109,7 @@ function ProgressPage() {
       <div ref={weekRef} className="progress-week">
         <WeekView
           week={week}
+          position={index}
           title={index === last ? 'Diese Woche' : older ? dates : 'Letzte Woche'}
           note={older ? `vor ${last - index} Wochen` : dates}
           today={today}
@@ -105,11 +120,7 @@ function ProgressPage() {
           onLatest={index < last ? () => select(last) : null}
         />
       </div>
-      <WeekHistory
-        weeks={weeks}
-        selected={index}
-        onSelect={selectFromChart}
-      />
+      <WeekHistory weeks={weeks} selected={index} onSelect={selectFromChart} />
     </>
   )
 }

@@ -12,10 +12,15 @@ export function fetchProfile(signal: AbortSignal): Promise<Profile | null> {
   return requestJson<Profile | null>('/api/profile', { signal })
 }
 
-export function saveProfile(profile: Profile): Promise<Profile> {
-  return requestJson<Profile>('/api/profile', {
+/** Wird ausgelöst, wenn das Profil gespeichert wurde, z. B. für die Kopfzeile. */
+export const PROFILE_SAVED = 'profile-saved'
+
+export async function saveProfile(profile: Profile): Promise<Profile> {
+  const saved = await requestJson<Profile>('/api/profile', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
   })
+  window.dispatchEvent(new Event(PROFILE_SAVED))
+  return saved
 }

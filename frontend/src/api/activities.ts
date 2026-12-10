@@ -70,7 +70,7 @@ export async function importFile(file: File): Promise<ImportResult[]> {
       },
     )
   } catch {
-    return failed(file, 'Upload fehlgeschlagen. Läuft das Backend, und ist die Datei unter 200 MB?')
+    return failed(file, 'Upload fehlgeschlagen. Die Datei darf höchstens 200 MB groß sein. Sonst versuch es gleich noch einmal.')
   }
 }
 

@@ -400,6 +400,10 @@ fieldset.plain,
 }
 
 .more-settings summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
   min-height: 44px;
   padding: 10px 0;
   font-weight: 600;
@@ -555,6 +559,10 @@ fieldset.plain,
   align-items: flex-start;
   gap: 8px;
   max-width: 62ch;
+}
+
+/* Rückt näher an die Knöpfe darüber. Auf der Hülle, sonst schneidet sie den Rand ab. */
+.coach-note-frame {
   margin-top: -8px;
 }
 
@@ -720,6 +728,7 @@ fieldset.plain,
   background: none;
   cursor: pointer;
   transition:
+    scale 0.2s var(--spring),
     background-color 0.15s,
     border-color 0.15s,
     color 0.15s;
@@ -824,12 +833,14 @@ fieldset.plain,
 }
 
 /* Nur direkt nach dem Senden: Der Haken zeichnet sich. */
-.feedback.just-sent .feedback-check path {
+.feedback.just-sent .feedback-check path,
+.import-done .feedback-check path {
   stroke-dasharray: 16;
   animation: feedback-check 0.4s ease-out 0.1s both;
 }
 
-.feedback.just-sent .feedback-check circle {
+.feedback.just-sent .feedback-check circle,
+.import-done .feedback-check circle {
   animation: feedback-pop 0.3s ease-out both;
 }
 
@@ -864,7 +875,9 @@ fieldset.plain,
   }
 
   .feedback.just-sent .feedback-check path,
-  .feedback.just-sent .feedback-check circle {
+  .feedback.just-sent .feedback-check circle,
+  .import-done .feedback-check path,
+  .import-done .feedback-check circle {
     animation: none;
   }
 }
@@ -1047,16 +1060,16 @@ fieldset.plain,
   flex: none;
   width: 10px;
   height: 10px;
-  margin: 0 6px 6px 0;
+  margin-right: 6px;
   border: solid var(--deep);
   border-width: 0 3px 3px 0;
   content: '';
-  transform: rotate(45deg);
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform 0.28s var(--ease-out);
 }
 
 .session details[open] summary::after {
-  margin: 6px 6px 0 0;
-  transform: rotate(225deg);
+  transform: translateY(3px) rotate(225deg);
 }
 
 .why {
@@ -1273,7 +1286,6 @@ fieldset.plain,
   order: 3;
   flex-basis: 100%;
   margin: 0;
-  font-weight: 600;
 }
 
 /* Einstellung im Profil (US-10). */
@@ -2370,6 +2382,9 @@ fieldset.plain,
 }
 
 .stored-runs summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 18px 32px;
   border-radius: 24px;
   font-weight: 700;
@@ -2594,14 +2609,15 @@ fieldset.plain,
   cursor: pointer;
 }
 
-.week-nav:hover:not(:disabled) {
+.week-nav:hover:not([aria-disabled='true']) {
   background: var(--raised);
 }
 
-.week-nav:disabled {
+.week-nav[aria-disabled='true'] {
   color: var(--line-strong);
   background: none;
   cursor: default;
+  scale: none;
 }
 
 .chevron {
@@ -2649,10 +2665,6 @@ fieldset.plain,
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-}
-
-.week-view > .hint {
-  margin-top: -10px;
 }
 
 .week-days {
@@ -3231,5 +3243,626 @@ fieldset.plain,
     width: 44px;
     overflow: hidden;
     white-space: nowrap;
+  }
+}
+
+/* Bewegung (US-18). Alles dauert höchstens etwa 300 ms, keine Eingabe wartet darauf. */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Damit Höhen bis "auto" fließend wachsen können, z. B. beim Aufklappen. */
+  interpolate-size: allow-keywords;
+}
+
+/* Knöpfe geben beim Drücken nach und federn zurück. Gilt auch für neue Knöpfe. */
+:where(button, .button, .header nav a, .header-action) {
+  transition:
+    scale 0.2s var(--spring),
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+:where(button, .button, .header nav a, .header-action):active:not(
+    :disabled,
+    [aria-disabled='true']
+  ) {
+  scale: 0.96;
+  transition-duration: 0.08s;
+}
+
+/* Die Säulen im Verlauf sind zu groß zum Federn. */
+.history-chart button:active {
+  scale: none;
+}
+
+/* Markierung, die zum gewählten Reiter oder Wert gleitet */
+.header nav,
+.toggle {
+  position: relative;
+}
+
+.header nav a,
+.toggle button {
+  position: relative;
+  z-index: 1;
+}
+
+.nav-marker,
+.toggle-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  background: var(--text);
+}
+
+.nav-marker {
+  border-radius: 22px;
+}
+
+.toggle-marker {
+  border-radius: 20px;
+}
+
+.nav-marker.ready,
+.toggle-marker.ready {
+  transition:
+    transform 0.3s var(--ease-out),
+    width 0.3s var(--ease-out),
+    height 0.3s var(--ease-out),
+    opacity 0.15s;
+}
+
+/* Die Fläche zeichnet jetzt die Markierung. */
+.header nav a[aria-current='page'],
+.toggle button[aria-pressed='true'] {
+  background: none;
+}
+
+/* Seiten und Wochen gleiten aus der Richtung herein, in die gewechselt wurde. */
+.page {
+  overflow-x: clip;
+}
+
+.page-enter.forward,
+.page-enter.back {
+  animation: slide-in 0.28s var(--ease-out) backwards;
+}
+
+.page-enter.forward {
+  --slide-from: 32px;
+}
+
+.page-enter.back {
+  --slide-from: -32px;
+}
+
+.week-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.week-body > .hint {
+  margin-top: -10px;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: var(--slide-from) 0;
+  }
+}
+
+/* Eine neue Empfehlung blendet über, die Farbe der Karte wechselt fließend. */
+.session {
+  transition: background-color 0.3s ease;
+}
+
+.session-swap {
+  animation: swap-in 0.3s var(--ease-out) backwards;
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* Was sich öffnet oder an die Stelle eines Knopfs tritt, erscheint weich. */
+.reveal {
+  animation: reveal 0.22s var(--ease-out) backwards;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* Aufklappen mit <details>: Die Höhe wächst und schrumpft fließend. */
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  transition:
+    block-size 0.28s var(--ease-out),
+    content-visibility 0.28s allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+}
+
+/* Aus einem Knopf wird ein Formular und zurück: Die Höhe geht fließend mit. */
+.smooth-height {
+  overflow: clip;
+  /* Platz für den Fokusrahmen, der sonst abgeschnitten würde */
+  overflow-clip-margin: 6px;
+  transition: height 0.28s var(--ease-out);
+}
+
+/* Inhalt mit Außenabstand zählt zur gemessenen Höhe. */
+.smooth-height > div {
+  display: flow-root;
+}
+
+/* Aufklapper im Profil und beim Import: Pfeil, der sich dreht, wie bei "Warum gerade das?" */
+.more-settings summary,
+.stored-runs summary {
+  list-style: none;
+}
+
+.more-settings summary::-webkit-details-marker,
+.stored-runs summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-settings summary::after,
+.stored-runs summary::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid currentcolor;
+  border-width: 0 2.5px 2.5px 0;
+  content: '';
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.28s var(--ease-out);
+}
+
+.more-settings[open] summary::after,
+.stored-runs[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+/* Ziel im Profil: Die Markierung gleitet zur gewählten Pille. */
+.choices.pills {
+  position: relative;
+}
+
+.choice-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 24px;
+  pointer-events: none;
+  background: var(--text);
+}
+
+.choice-marker.ready {
+  transition:
+    transform 0.3s var(--ease-out),
+    width 0.3s var(--ease-out),
+    height 0.3s var(--ease-out),
+    opacity 0.15s;
+}
+
+.pills .choice {
+  z-index: 1;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    scale 0.2s var(--spring);
+}
+
+.pills .choice:has(input:checked) {
+  background: none;
+}
+
+.pills .choice:active {
+  scale: 0.96;
+  transition-duration: 0.08s;
+}
+
+/* KI nutzen: Schalter statt Häkchen */
+.ai-switch input[role='switch'] {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  border: 2px solid var(--line-strong);
+  border-radius: 14px;
+  appearance: none;
+  background: var(--deep);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.ai-switch input[role='switch']::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  content: '';
+  background: var(--muted);
+  transition:
+    translate 0.25s var(--spring),
+    background-color 0.2s;
+}
+
+.ai-switch input[role='switch']:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ai-switch input[role='switch']:checked::before {
+  translate: 20px 0;
+  background: var(--bg);
+}
+
+.ai-switch input[role='switch']:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Wochen blättern: Die alte gleitet hinaus, die neue aus der Gegenrichtung herein. */
+.week-body {
+  view-transition-name: week-body;
+}
+
+.week-view-title {
+  view-transition-name: week-title;
+}
+
+:root[data-slide='forward'] {
+  --slide-out: -48px;
+  --slide-in: 48px;
+}
+
+:root[data-slide='back'] {
+  --slide-out: 48px;
+  --slide-in: -48px;
+}
+
+/* Klicks gehen während des Gleitens durch, schnelles Blättern bleibt möglich. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.28s;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(week-body),
+::view-transition-old(week-title) {
+  animation: slide-out 0.28s var(--ease-out) both;
+}
+
+::view-transition-new(week-body),
+::view-transition-new(week-title) {
+  animation: slide-in-new 0.28s var(--ease-out) both;
+}
+
+@keyframes slide-out {
+  to {
+    opacity: 0;
+    translate: var(--slide-out) 0;
+  }
+}
+
+@keyframes slide-in-new {
+  from {
+    opacity: 0;
+    translate: var(--slide-in) 0;
+  }
+}
+
+/* Mit View Transitions übernimmt das Gleiten oben, sonst gleitet die neue Woche nur herein. */
+@supports (view-transition-name: none) {
+  .week-body.page-enter {
+    animation: none;
+  }
+}
+
+/* Nach dem Import: Bestätigung mit Haken und dem Weg zur Empfehlung */
+.import-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+  padding: 18px 20px 18px 24px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.import-done-text {
+  flex: 1 1 220px;
+}
+
+.import-done p {
+  margin: 0;
+}
+
+.import-done-title {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* Punkt am Profil, solange keins angelegt ist */
+.header-action.round {
+  position: relative;
+}
+
+.header-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  animation: dot-pop 0.3s var(--spring) both;
+}
+
+@keyframes dot-pop {
+  from {
+    scale: 0;
+  }
+}
+
+/* Platzhalter beim Laden. Erst nach einem Moment sichtbar, damit nichts flackert. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: fade-in 0.2s ease-out 0.15s backwards;
+}
+
+.skeleton-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skeleton-block {
+  display: block;
+  max-width: 100%;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--line) 0%, var(--raised) 50%, var(--line) 100%) 0 0 /
+    200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Bestätigungen wie "Gespeichert" oder "… wurde gelöscht": Das Zeichen zeigt sich. */
+.notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 20px;
+  font-weight: 600;
+  color: var(--ok);
+  background: rgb(155 224 180 / 12%);
+  animation: notice-in 0.32s var(--spring) both;
+}
+
+.notice:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.notice svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notice.check path {
+  stroke-dasharray: 16;
+  animation: feedback-check 0.4s ease-out 0.12s both;
+}
+
+.notice.trash svg {
+  animation: notice-tip 0.5s var(--ease-out) 0.1s both;
+  transform-origin: 50% 90%;
+}
+
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+@keyframes notice-tip {
+  30% {
+    rotate: -14deg;
+  }
+}
+
+/* Leere Seiten: Die Laufbahn zeichnet sich einmal, ein Punkt läuft los. */
+.track-mark {
+  display: block;
+  margin: 0 auto 16px;
+  fill: none;
+}
+
+.track-mark .track {
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-dasharray: 100;
+  animation: track-draw 0.9s var(--ease-out) both;
+}
+
+.track-mark .infield {
+  stroke: var(--line-strong);
+  stroke-width: 2.5;
+  stroke-dasharray: 100;
+  animation: track-draw 0.9s var(--ease-out) 0.15s both;
+}
+
+.track-mark .runner {
+  fill: var(--text);
+  animation: fade-in 0.3s ease-out 0.8s both;
+}
+
+@keyframes track-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Auf dem Handy stehen die Reiter als Leiste unten, in Reichweite des Daumens. */
+.nav-icon {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .header nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    gap: 4px;
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: rgb(13 38 32 / 92%);
+    backdrop-filter: blur(12px);
+  }
+
+  .header nav a {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 56px;
+    padding: 4px;
+    border-radius: 16px;
+    font-size: 0.78rem;
+  }
+
+  .header nav .nav-marker {
+    border-radius: 16px;
+  }
+
+  .nav-icon {
+    display: block;
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Platz, damit die Leiste nichts verdeckt */
+  .page {
+    padding-bottom: calc(100px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Tooltips und Hinterlegungen in den Diagrammen */
+.chart-tooltip {
+  animation: fade-in 0.12s ease-out;
+}
+
+.history-plot {
+  transition: background-color 0.2s;
+}
+
+.day-bar {
+  transition: filter 0.15s;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Weniger Bewegung: kein Gleiten und Federn, höchstens kurzes Überblenden. */
+@media (prefers-reduced-motion: reduce) {
+  :where(button, .button, .header nav a, .header-action):active:not(
+      :disabled,
+      [aria-disabled='true']
+    ) {
+    scale: none;
+  }
+
+  .nav-marker.ready,
+  .toggle-marker.ready {
+    transition: opacity 0.15s;
+  }
+
+  .page-enter.forward,
+  .page-enter.back,
+  .session-swap,
+  .reveal {
+    animation: fade-in 0.15s ease-out backwards;
+  }
+
+  details::details-content,
+  .smooth-height,
+  .session summary::after,
+  .more-settings summary::after,
+  .stored-runs summary::after,
+  .choice-marker.ready {
+    transition: none;
+  }
+
+  .pills .choice:active {
+    scale: none;
+  }
+
+  .ai-switch input[role='switch']::before {
+    transition: none;
+  }
+
+  .skeleton-block,
+  .header-dot,
+  .notice svg,
+  .notice.check path,
+  .track-mark * {
+    animation: none;
+  }
+
+  .notice {
+    animation: fade-in 0.15s ease-out both;
   }
 }

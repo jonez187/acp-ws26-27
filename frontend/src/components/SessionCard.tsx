@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { Activity } from '../api/activities'
 import type { Note, NoteOutcome, Reaction, Recommendation, RunSummary } from '../api/today'
 import { formatHours, formatShortDay } from '../format'
+import { useHasChanged } from '../motion'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 import AiExplanation from './AiExplanation'
@@ -40,13 +41,20 @@ function SessionCard(props: Props) {
   const { note, onNote, onTextShown } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
-  // Die KI wird erst gefragt, wenn jemand die Begründung sehen will.
+  // Die KI wird erst gefragt, wenn jemand die Begründung sehen will. Danach bleibt die
+  // Erklärung stehen, auch beim Zuklappen, sonst springt der Inhalt beim Schließen.
   const [isOpen, setIsOpen] = useState(false)
+  const explanationKey = JSON.stringify([dayLabel, recommendation])
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  if (isOpen && openedFor !== explanationKey) setOpenedFor(explanationKey)
   const details = useRef<HTMLDetailsElement>(null)
+  // Eine neue Einheit, etwa nach "Weniger Zeit", blendet sichtbar über.
+  const shown = JSON.stringify([session, isGeneral, note?.text ?? null])
+  const swap = useHasChanged(shown) ? ' session-swap' : ''
 
   return (
     <section className={`session ${session.kind}`} aria-labelledby="session-title">
-      <div className="session-header">
+      <div key={`header-${shown}`} className={`session-header${swap}`}>
         <div>
           <p className="session-day">
             {dayLabel}
@@ -68,7 +76,7 @@ function SessionCard(props: Props) {
         )}
       </div>
 
-      <div>
+      <div key={`steps-${shown}`} className={swap.trim() || undefined}>
         {/* Der Ablauf steht darunter als Text, das Bild ist nur eine Ergänzung. */}
         {text.steps.length > 0 && (
           <div className="session-steps" aria-hidden="true">
@@ -119,11 +127,8 @@ function SessionCard(props: Props) {
               <p className="ai-text">{note.reason}</p>
             </AiPanel>
           ) : (
-            isOpen && (
-              <AiExplanation
-                key={JSON.stringify([dayLabel, recommendation])}
-                onShown={onTextShown}
-              />
+            openedFor === explanationKey && (
+              <AiExplanation key={explanationKey} onShown={onTextShown} />
             )
           )}
           <div className="why-rules">
