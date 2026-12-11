@@ -3,9 +3,10 @@ import type { ImportResult, ImportStatus } from '../api/activities'
 import { formatDate, formatDistance, formatDuration } from '../format'
 import type { ImportItem } from '../importStore'
 
-type RowStatus = ImportStatus | 'waiting' | 'uploading'
+type RowStatus = ImportStatus | 'searching' | 'waiting' | 'uploading'
 
 const STATUS_INFO: Record<RowStatus, { label: string; icon: string }> = {
+  searching: { label: 'Sucht neue Läufe …', icon: '' },
   waiting: { label: 'Wartet', icon: 'M9 5v4l2.5 2' },
   uploading: { label: 'Wird importiert …', icon: '' },
   imported: { label: 'Importiert', icon: 'M5 9.2 8 12l5-6' },
@@ -26,19 +27,25 @@ type Row = {
   filename: string
   status: RowStatus
   result: ImportResult | null
+  /** Bei Läufen aus Garmin schon bekannt, bevor sie geholt sind. */
+  startTime: string | null
 }
 
 /** Eine Zeile pro Datei, bei fertigen Archiven eine pro enthaltener Datei. */
 function toRows(items: ImportItem[]): Row[] {
   return items.flatMap((item): Row[] => {
     if (item.state !== 'done') {
-      return [{ key: `${item.id}`, filename: item.file.name, status: item.state, result: null }]
+      const startTime = item.garmin?.startTime ?? null
+      return [
+        { key: `${item.id}`, filename: item.name, status: item.state, result: null, startTime },
+      ]
     }
     return item.results.map((result, index) => ({
       key: `${item.id}-${index}`,
       filename: result.filename,
       status: result.status,
       result,
+      startTime: result.start_time,
     }))
   })
 }
@@ -47,7 +54,7 @@ function StatusCell({ status, message }: { status: RowStatus; message: string | 
   const { label, icon } = STATUS_INFO[status]
   return (
     <div className={`status ${status}`}>
-      {status === 'uploading' ? (
+      {status === 'uploading' || status === 'searching' ? (
         <span className="spinner" aria-hidden="true" />
       ) : (
         <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
@@ -65,7 +72,9 @@ function StatusCell({ status, message }: { status: RowStatus; message: string | 
 
 function ImportResults({ items }: { items: ImportItem[] }) {
   const rows = toRows(items)
-  const pending = items.filter((item) => item.state !== 'done').length
+  const pending = items.filter(
+    (item) => item.state === 'waiting' || item.state === 'uploading',
+  ).length
 
   return (
     <>
@@ -101,7 +110,7 @@ function ImportResults({ items }: { items: ImportItem[] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ key, filename, status, result }) => {
+          {rows.map(({ key, filename, status, result, startTime }) => {
             // Bei "Importiert" sagt der Status schon alles.
             const message = result && status !== 'imported' ? result.message : null
             return (
@@ -110,7 +119,7 @@ function ImportResults({ items }: { items: ImportItem[] }) {
                   <td className="name" title={filename}>
                     {filename}
                   </td>
-                  <td>{result?.start_time != null ? formatDate(result.start_time) : '–'}</td>
+                  <td>{startTime != null ? formatDate(startTime) : '–'}</td>
                   <td>{result?.distance_m != null ? formatDistance(result.distance_m) : '–'}</td>
                   <td>
                     {result?.moving_time_s != null ? formatDuration(result.moving_time_s) : '–'}

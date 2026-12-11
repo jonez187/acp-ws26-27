@@ -5,6 +5,7 @@ import { fetchProfile, saveProfile, type Goal } from '../api/profile'
 import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
 import ConfirmDelete from '../components/ConfirmDelete'
+import GarminSettings from '../components/GarminSettings'
 import { currentRoute, currentSection, navigateTo } from '../routing'
 import Skeleton from '../components/Skeleton'
 import Notice from '../components/Notice'
@@ -220,12 +221,15 @@ function ProfilePage() {
 
       <AiSettings onLoaded={() => setIsAiLoaded(true)} />
 
+      <GarminSettings />
+
       <section className="card your-data" aria-labelledby="data-heading">
         <h2 id="data-heading">Deine Daten</h2>
         <p>
           Hier löschst du alles, was die App über dich gespeichert hat: dein Profil, deine Läufe
           mit Strecken und Messpunkten, deine Anpassungen und Hinweise an den Coach, dein
-          Feedback und deine Einstellungen zur KI. Danach startest du wie beim ersten Öffnen.
+          Feedback, deine Einstellungen zur KI und die Verbindung zu Garmin. Danach startest du
+          wie beim ersten Öffnen.
         </p>
         <ConfirmDelete
           label="Alle Daten löschen"

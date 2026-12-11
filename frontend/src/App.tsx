@@ -1,4 +1,7 @@
+import { Fragment } from 'react'
 import Header from './components/Header'
+import SyncToast from './components/SyncToast'
+import { useImport } from './importStore'
 import ActivitiesPage from './pages/ActivitiesPage'
 import ActivityPage from './pages/ActivityPage'
 import ImportPage from './pages/ImportPage'
@@ -38,6 +41,10 @@ function App() {
   const page = isRun ? `${route}/${section}` : route
   // Ein Lauf im Detail liegt eine Ebene tiefer, er kommt immer von rechts.
   const direction = useDirection((isRun ? ORDER.length : 0) + ORDER.indexOf(route), page)
+  // Kamen Läufe dazu, etwa per Garmin im Hintergrund, laden Übersichten neu. Import und
+  // Profil nicht: Dort gingen sonst Eingaben verloren.
+  const { version } = useImport()
+  const reloads = !isRun && (route === 'heute' || route === 'aktivitaeten' || route === 'fortschritt')
 
   return (
     <>
@@ -45,9 +52,10 @@ function App() {
       <main className="page">
         {/* Der neue Inhalt gleitet aus der Richtung des Reiters herein. */}
         <div key={page} className={`page-enter ${direction}`}>
-          {renderPage(route, section)}
+          <Fragment key={reloads ? version : 0}>{renderPage(route, section)}</Fragment>
         </div>
       </main>
+      <SyncToast route={route} />
     </>
   )
 }

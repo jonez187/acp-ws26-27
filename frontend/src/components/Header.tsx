@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { fetchGarmin, GARMIN_CHANGED } from '../api/garmin'
 import { fetchProfile, PROFILE_SAVED } from '../api/profile'
+import { fetchGarminRuns, useImport } from '../importStore'
 import { useIndicator } from '../motion'
 import { hrefFor, NAV_ITEMS, START_ROUTE, type Route } from '../routing'
 
@@ -17,6 +19,25 @@ function Header({ route }: { route: Route }) {
   const marker = useIndicator<HTMLElement>('a[aria-current="page"]', route)
   // Punkt am Profil, solange keins angelegt ist. Bei einem Fehler kein Punkt.
   const [needsProfile, setNeedsProfile] = useState(false)
+
+  // Knopf zum Abrufen aus Garmin, nur wenn verbunden (US-20).
+  const [garminConnected, setGarminConnected] = useState(false)
+  const { running, items } = useImport()
+  const fetching = running && items.some((item) => item.file === null && item.state !== 'done')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const check = () =>
+      fetchGarmin(controller.signal)
+        .then((status) => setGarminConnected(status.connected))
+        .catch(() => undefined)
+    void check()
+    window.addEventListener(GARMIN_CHANGED, check)
+    return () => {
+      controller.abort()
+      window.removeEventListener(GARMIN_CHANGED, check)
+    }
+  }, [route])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -60,13 +81,33 @@ function Header({ route }: { route: Route }) {
             </a>
           ))}
         </nav>
-        <div className="header-actions">
+        <div className={`header-actions${garminConnected ? ' with-sync' : ''}`}>
           <a className="header-action" href={hrefFor('import')} aria-current={current('import')}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path d="M8 10.5V2.5M4.75 5.75 8 2.5l3.25 3.25M2.5 10v2.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V10" />
             </svg>
-            Import
+            <span className="header-action-label">Import</span>
           </a>
+          {garminConnected && (
+            <button
+              type="button"
+              className={`header-action round header-sync${fetching ? ' fetching' : ''}`}
+              aria-label={
+                fetching ? 'Läufe werden aus Garmin abgerufen' : 'Neue Läufe aus Garmin abrufen'
+              }
+              title="Neue Läufe aus Garmin abrufen"
+              aria-disabled={running}
+              onClick={() => {
+                if (running) return
+                // Den Fortschritt zeigt eine Meldung unten, man bleibt auf der Seite.
+                void fetchGarminRuns()
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" />
+              </svg>
+            </button>
+          )}
           <a
             className="header-action round"
             href={hrefFor('profil')}

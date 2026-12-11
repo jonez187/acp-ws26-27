@@ -147,6 +147,11 @@ def _has_value(value: Any) -> bool:
     return value is not None
 
 
+def has_run_at(session: Session, start_time: datetime) -> bool:
+    """Gibt es schon einen Lauf mit dieser Startzeit (mit derselben Toleranz wie beim Import)?"""
+    return _find_duplicate(session, start_time) is not None
+
+
 def _find_duplicate(session: Session, start_time: datetime) -> Activity | None:
     return session.scalars(
         select(Activity).where(

@@ -9,6 +9,10 @@ type Props = {
   confirmLabel: string
   /** Wirft, wenn nicht gelöscht werden konnte. */
   onConfirm: () => Promise<void>
+  /** Zeichen im Knopf, sonst ein Papierkorb. */
+  icon?: ReactNode
+  /** Text im Knopf, während gelöscht wird. */
+  busyLabel?: string
 }
 
 /** Papierkorb. */
@@ -21,7 +25,9 @@ function TrashIcon() {
 }
 
 /** Löschen erst nach einer Rückfrage (US-12). */
-function ConfirmDelete({ label, question, children, confirmLabel, onConfirm }: Props) {
+function ConfirmDelete(props: Props) {
+  const { label, question, children, confirmLabel, onConfirm } = props
+  const { icon = <TrashIcon />, busyLabel = 'Wird gelöscht …' } = props
   const [isAsking, setIsAsking] = useState(false)
   const [state, setState] = useState<'idle' | 'deleting' | 'error'>('idle')
   const openButton = useRef<HTMLButtonElement>(null)
@@ -67,7 +73,7 @@ function ConfirmDelete({ label, question, children, confirmLabel, onConfirm }: P
           focusNext.current = 'cancel'
         }}
       >
-        <TrashIcon />
+        {icon}
         {label}
       </button>
     )
@@ -97,7 +103,7 @@ function ConfirmDelete({ label, question, children, confirmLabel, onConfirm }: P
           aria-disabled={deleting}
           onClick={() => void confirm()}
         >
-          {deleting ? 'Wird gelöscht …' : confirmLabel}
+          {deleting ? busyLabel : confirmLabel}
         </button>
         <button
           ref={cancelButton}
