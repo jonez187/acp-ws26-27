@@ -159,7 +159,7 @@ def test_only_summaries_and_the_note_are_sent(client: TestClient, ai: FakeAi) ->
     [message] = ai.messages
     lines = message.splitlines()
     assert lines[0] == "Tag der Empfehlung: heute, Dienstag, 01.12."
-    assert lines[-7:] == [
+    assert lines[-9:] == [
         "Möglichkeiten:",
         "1. wie geplant: lockerer Lauf, 45–55 min",
         "2. härter, von den Regeln angeboten: Schwellenintervalle 3 × 5 min, dazwischen "
@@ -167,6 +167,8 @@ def test_only_summaries_and_the_note_are_sent(client: TestClient, ai: FakeAi) ->
         "3. leichter: kurzer lockerer Lauf, 30–40 min",
         "4. leichter: kurzer lockerer Lauf, 20–30 min",
         "5. leichter: Ruhetag",
+        "Auf Wunsch nicht möglich:",
+        "Langen Lauf vorziehen geht heute nicht: Dein langer Lauf kommt erst später in der Woche.",
         "Hinweis: „Hab heute schlecht geschlafen.“",
     ]
     for private in ("Seerunde", "Konstanz", "47.", "lauf.fit", "{"):
@@ -205,8 +207,9 @@ def test_short_run_instead_of_a_free_day(
 
     found = send(client, "Hab heute frei und Lust zu laufen.", "2026-11-30")["today"]["content"]
 
-    assert "2. statt des freien Tages, wenn Lust und Zeit da sind: kurzer lockerer Lauf" in (
-        ai.messages[0]
+    assert (
+        "2. auf Wunsch: statt des freien Tages, wenn Lust und Zeit da sind: kurzer lockerer Lauf"
+        in ai.messages[0]
     )
     assert found["recommendation"]["session"]["kind"] == "short"
     assert found["headline"].endswith("Heute reicht etwas Kurzes.")
@@ -433,6 +436,7 @@ EASY_SESSION = Session("easy", (45, 55))
 SHORT_SESSION = Session("short", (30, 35))
 LESS_TIME_SESSION = Session("short", (20, 30))
 HARD_SESSION = Session("hard", (35, 40), Intervals(3, 300, 120), "threshold", 1)
+LONG_SESSION = Session("long", (70, 75))
 
 
 def recommendation(
@@ -440,7 +444,7 @@ def recommendation(
     alternatives: list[Session] | None = None,
     proposal: Proposal | None = None,
     rule: str = "rhythm_easy",
-    on_request: Session | None = None,
+    on_request: tuple[Session, ...] = (),
 ) -> Recommendation:
     return Recommendation(
         rule=rule,  # type: ignore[arg-type]
@@ -478,15 +482,16 @@ def test_options_on_a_rest_day_and_when_unwell() -> None:
 
 
 def test_free_day_allows_a_run_on_request() -> None:
-    free_day = recommendation(REST, [], rule="rhythm_rest", on_request=SHORT_SESSION)
+    wishes = (SHORT_SESSION, HARD_SESSION, LONG_SESSION)
+    free_day = recommendation(REST, [], rule="rhythm_rest", on_request=wishes)
 
-    assert choices.options(free_day, "Hab heute frei und Lust zu laufen") == [REST, SHORT_SESSION]
+    assert choices.options(free_day, "Hab heute frei und Lust zu laufen") == [REST, *wishes]
     # Bei Beschwerden bleibt es beim Ruhetag.
     assert choices.options(free_day, "Bin erkältet, will aber laufen") == [REST]
-    assert note_ai.option_lines(free_day, [REST, SHORT_SESSION]) == [
-        "1. wie geplant: Ruhetag",
-        "2. statt des freien Tages, wenn Lust und Zeit da sind: kurzer lockerer Lauf, 30–35 min",
-    ]
+    lines = note_ai.option_lines(free_day, [REST, *wishes])
+    assert lines[1].startswith("2. auf Wunsch: statt des freien Tages, wenn Lust und Zeit da")
+    assert lines[2].startswith("3. auf Wunsch: härter: ")
+    assert lines[3].startswith("4. auf Wunsch: langer Lauf vorgezogen: ")
 
 
 def test_complaint_removes_planned_and_harder() -> None:

@@ -385,6 +385,27 @@ def test_request_to_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
     assert json.loads(requests[-1][0].data)["response_format"] == {"type": "json_object"}
 
 
+def test_rejected_json_is_tried_once_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def send(request: Any) -> str:
+        calls.append(1)
+        if len(calls) == 1:
+            body = io.BytesIO(b'{"error": {"code": "json_validate_failed"}}')
+            headers = Message()
+            raise urllib.error.HTTPError("url", 400, "Bad Request", headers, body)
+        return '{"wahl": 1}'
+
+    monkeypatch.setattr(OpenAiCompatibleClient, "_send", staticmethod(send))
+
+    assert OpenAiCompatibleClient("geheim").complete("A", "B", as_json=True) == '{"wahl": 1}'
+    # Andere Fehler und Antworten ohne JSON werden nicht wiederholt.
+    calls.clear()
+    with pytest.raises(urllib.error.HTTPError):
+        OpenAiCompatibleClient("geheim").complete("A", "B")
+    assert len(calls) == 1
+
+
 def test_slow_service_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ai_client, "TIMEOUT_S", 0.2)
     monkeypatch.setattr(OpenAiCompatibleClient, "_post", lambda *args: time.sleep(2) or "")

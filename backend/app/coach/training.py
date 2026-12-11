@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 from functools import cached_property
-from statistics import median
+from statistics import median, quantiles
 from typing import Any, Literal, Protocol
 
 RunKind = Literal["hard", "long", "easy", "unknown"]
@@ -36,8 +36,10 @@ LOOKBACK_DAYS = 7 * LOOKBACK_WEEKS
 USUAL_MIN_MINUTES, USUAL_MAX_MINUTES = 20, 75
 USUAL_DAYS_MIN, USUAL_DAYS_MAX = 2, 6
 
-# Lang ist ein Lauf ab diesem Vielfachen der üblichen Dauer.
+# Lang ist ein Lauf ab diesem Vielfachen der üblichen Dauer, und mindestens so viele
+# Minuten länger. Sonst wären bei kurzen üblichen Läufen schon wenige Minuten mehr lang.
 LONG_FACTOR = 1.2
+LONG_MIN_EXTRA = 15
 # Harte Läufe dauern mit Ein- und Auslaufen oft etwas länger und sind erst deutlich
 # darüber auch lang, z. B. ein Wettkampf.
 LONG_FACTOR_IF_HARD = 1.25
@@ -155,13 +157,26 @@ def _is_hard_by_pace(run: StoredRun, paces: list[float]) -> bool | None:
     return best <= HARD_PACE_FACTOR * median(paces)
 
 
-def _without_outstanding(week: list[Run]) -> list[Run]:
-    """Die Läufe einer Woche, ohne den längsten, wenn er deutlich länger ist."""
-    *others, longest = sorted(week, key=lambda run: run.minutes) or [None]
-    if not others or longest is None:
-        return week
-    usual = median(run.minutes for run in others)
-    return others if longest.minutes >= LONG_FACTOR * usual else week
+def _ordinary(weeks: list[list[Run]]) -> list[Run]:
+    """Die Läufe der Wochen ohne lange Läufe.
+
+    Pro Woche fällt der längste Lauf heraus, wenn er gemessen an den übrigen Läufen aller
+    Wochen lang ist. Verglichen wird nicht nur mit seiner eigenen Woche: Sonst fiele in einer
+    Woche ohne langen Lauf ein fester, etwas längerer Lauf heraus.
+    """
+    weeks = [week for week in weeks if week]
+    longest = [max(week, key=lambda run: run.minutes) for week in weeks]
+    others = [run for week, top in zip(weeks, longest) for run in week if run is not top]
+    if others:
+        reference = _long_threshold_for(median(run.minutes for run in others))
+        longest = [run for run in longest if run.minutes < reference]
+    return [*others, *longest]
+
+
+def _long_threshold_for(usual: float) -> float:
+    # Unter 40 Minuten üblicher Dauer entsprechend weniger als 15 Minuten mehr, z. B. 7,5 bei
+    # 20. Sonst wäre der erste lange Lauf für Einsteiger*innen ein zu großer Sprung.
+    return max(LONG_FACTOR * usual, usual + min(LONG_MIN_EXTRA, LONG_MIN_EXTRA * usual / 40))
 
 
 def kind_seen_after(run: Run, runs: Iterable[Run]) -> RunKind:
@@ -200,15 +215,19 @@ class History:
 
     @cached_property
     def typical_minutes(self) -> float:
-        """Mittlere Dauer der gewöhnlichen Läufe.
+        """Mittlere Dauer der gewöhnlichen Läufe, ohne harte und lange (siehe _ordinary).
+        Gibt es nur harte Läufe, zählen diese."""
+        return median(run.minutes for run in self._ordinary_easy or _ordinary(self.weeks))
 
-        Harte Läufe zählen nicht mit, und der längste einer Woche nicht, wenn er heraussticht.
-        Sonst würde ein langer Lauf bei wenigen Läufen den Maßstab verschieben, an dem er
-        gemessen wird.
-        """
-        ordinary = [run for week in self.weeks for run in _without_outstanding(week)]
-        not_hard = [run for run in ordinary if not run.is_hard]
-        return median(run.minutes for run in not_hard or ordinary)
+    @cached_property
+    def _ordinary_easy(self) -> list[Run]:
+        """Gewöhnliche Läufe, die nicht hart waren und keine Erholung am Tag nach einem harten
+        Lauf. Kurze Erholungsläufe würden die übliche Dauer sonst Woche für Woche drücken,
+        wenn jemand den Empfehlungen folgt. Gibt es nur solche, zählen sie doch."""
+        after_hard = {run.day + timedelta(days=1) for run in self.runs if run.is_hard}
+        easy = [[run for run in week if not run.is_hard] for week in self.weeks]
+        without = [[run for run in week if run.day not in after_hard] for week in easy]
+        return _ordinary(without) or _ordinary(easy)
 
     @property
     def usual_minutes(self) -> float:
@@ -237,16 +256,18 @@ class History:
         Maßstab sind nur die Läufe, die nicht hart waren. Intervalle sind oft kürzer, an ihnen
         gemessen wäre schon ein gewöhnlicher Lauf lang. Ohne solche Läufe gibt es keinen
         Maßstab, dann gilt die Obergrenze.
+
+        Gemessen wird am oberen Viertel der gewöhnlichen Läufe, nicht am Median: Kurze
+        Erholungsläufe, etwa nach harten Tagen, würden den Median sonst so weit drücken, dass
+        schon ein gewöhnlicher Lauf lang wäre. Und ein empfohlener lockerer Lauf bleibt so immer
+        unter der Grenze.
         """
-        easy = [
-            run
-            for week in self.weeks
-            for run in _without_outstanding([run for run in week if not run.is_hard])
-        ]
+        easy = sorted(run.minutes for run in self._ordinary_easy)
         if not easy:
             return LONG_THRESHOLD_MAX
-        usual = max(median(run.minutes for run in easy), USUAL_MIN_MINUTES)
-        return min(LONG_FACTOR * usual, LONG_THRESHOLD_MAX)
+        upper = quantiles(easy, n=4, method="inclusive")[2] if len(easy) > 1 else easy[0]
+        usual = max(upper, USUAL_MIN_MINUTES)
+        return min(_long_threshold_for(usual), LONG_THRESHOLD_MAX)
 
     @cached_property
     def last_long_runs(self) -> list[Run]:

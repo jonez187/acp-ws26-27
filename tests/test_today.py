@@ -416,7 +416,8 @@ def test_choice_only_applies_to_its_day(rhythm_client: TestClient) -> None:
     found = content(rhythm_client)
     assert found["proposal"]["missed_day"] == "2026-12-05"
     assert found["proposal"]["choice"] is None
-    assert found["recommendation"]["rule"] == "rhythm_rest"
+    # Seit Mittwoch kein Lauf: Der freie Sonntag wird ein lockerer Lauf.
+    assert found["recommendation"]["rule"] == "free_day_after_break"
 
 
 @pytest.mark.parametrize("choice", ["yes"])
