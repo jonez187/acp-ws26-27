@@ -357,8 +357,9 @@ def build(*specs: tuple[int, float] | tuple[int, float, bool | None]) -> History
 @pytest.mark.parametrize(
     ("specs", "typical"),
     [
-        # Nur wenn er heraussticht, ab dem 1,2-Fachen der übrigen.
-        ([(1, 50), (2, 60)], 50),
+        # Der längste fällt nur heraus, wenn er lang ist: ab 15 Minuten mehr als die übrigen.
+        ([(1, 50), (2, 60)], 55),
+        ([(1, 50), (2, 65)], 50),
     ],
 )
 def test_typical_duration(specs: list[tuple[int, float]], typical: float) -> None:
@@ -400,12 +401,26 @@ def long_run(minutes: float, is_hard: bool | None = False) -> Run:
 def test_long_runs() -> None:
     history = build((1, 50), (8, 50))
 
-    assert history.is_long(long_run(60)) and not history.is_long(long_run(59.9))
-    assert history.is_long(long_run(60, None))
-    # Harte Läufe dauern mit Einlaufen länger, sie sind erst ab 75 Minuten auch lang.
-    assert history.is_long(long_run(75, True)) and not history.is_long(long_run(74.9, True))
+    # Lang ist es ab 15 Minuten mehr als üblich, wenn das mehr ist als das 1,2-Fache.
+    assert history.is_long(long_run(65)) and not history.is_long(long_run(64.9))
+    assert history.is_long(long_run(65, None))
+    # Harte Läufe dauern mit Einlaufen länger, sie sind erst ab dem 1,25-Fachen auch lang.
+    assert history.is_long(long_run(81.25, True)) and not history.is_long(long_run(81, True))
 
 
+
+def test_a_longer_weekday_run_is_not_long() -> None:
+    # Jede Woche 58, 45 und 40 Minuten, dazu meist ein langer Lauf. In der jüngsten Woche
+    # fehlt er, dort sind die 58 Minuten der längste Lauf, aber nicht lang.
+    week = [(0, 58), (2, 45), (3, 40)]
+    history = build(
+        *((days + 7 * index + 1, minutes) for index in range(3) for days, minutes in week),
+        (12, 85),
+        (19, 80),
+    )
+
+    assert not history.is_long(long_run(58))
+    assert history.is_long(long_run(75))
 def test_without_recent_runs_hardly_anything_is_long() -> None:
     history = build((40, 60))
 
@@ -430,7 +445,7 @@ def test_kind(minutes: float, hard: bool | None, kind: str) -> None:
 
 @pytest.mark.parametrize(
     ("minutes", "hard", "expected"),
-    [(48, False, True)],
+    [(55, False, True)],
 )
 def test_demanding(minutes: float, hard: bool | None, expected: bool) -> None:
     assert build((1, 40), (8, 40)).is_demanding(long_run(minutes, hard)) is expected

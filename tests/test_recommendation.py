@@ -194,7 +194,7 @@ def test_day_after_hard_comes_before_volume() -> None:
 
 def volume(last_week: float, *weeks_before: float, first: int = 28) -> Recommendation:
     """Zwei gleich lange Läufe in der letzten Woche, davor je Woche einer (jüngste zuerst)."""
-    days = [12, 17, first]
+    days = [11, 16, first]
     # Drei kurze Läufe in einer älteren Woche sorgen dafür, dass noch ein Lauftag frei ist.
     return advise(
         [(day, minutes) for day, minutes in zip(days, weeks_before)]
@@ -307,8 +307,8 @@ def test_long_run_follows_the_last_long_runs(
 def test_first_long_run_is_only_a_little_longer_than_usual() -> None:
     result = advise(SHORT_WEEKS + [(11, 45)])
 
-    # Üblich sind 45, lang ist es ab 54.
-    assert result.session == Session("long", (55, 60))
+    # Üblich sind 45, lang ist es ab 60.
+    assert result.session == Session("long", (60, 65))
     assert result.facts[2] == "Deine übliche Dauer in den letzten vier Wochen: 45 min"
 
 
@@ -328,7 +328,8 @@ def test_first_long_run_leaves_some_room() -> None:
 def test_long_run_is_longer_than_easy_run_for_short_distances() -> None:
     result = advise([(27, 10), (26, 10), (24, 10), (13, 10), (10, 10), (4, 10)])
 
-    assert result.session == Session("long", (25, 30))
+    # Üblich zählen mindestens 20 Minuten, lang ist es ab 30.
+    assert result.session == Session("long", (30, 35))
     # Der kurze Lauf wäre genauso lang wie der lockere und ist keine eigene Alternative.
     assert result.alternatives == [Session("easy", (20, 25)), Session("rest")]
 
@@ -749,8 +750,8 @@ def test_goal_adds_a_long_run_on_one_usual_day(goal: str, rule: str) -> None:
 def test_first_long_run_for_the_goal() -> None:
     result = rhythm_advice(SA, pattern=ALL_EASY, goal="half_marathon")
 
-    # Üblich sind 40 Minuten, lang ist es ab 48.
-    assert result.session == Session("long", (50, 55))
+    # Üblich sind 40 Minuten, lang ist es ab 55.
+    assert result.session == Session("long", (55, 60))
     assert result.facts == [
         "Dein Ziel: Halbmarathon",
         "In deinem Rhythmus gibt es noch keinen langen Lauf.",
@@ -1000,33 +1001,95 @@ def test_every_recommendation_is_explained(result: Recommendation) -> None:
     assert (result.session.intervals is not None) == (result.session.kind == "hard")
 
 
-# --- Freier Tag auf Wunsch (US-15) ---
+# --- Auf Wunsch (US-15) ---
 
 
-@pytest.mark.parametrize("day", [FR, MO])
-def test_free_day_allows_a_short_run_on_request(day: date) -> None:
-    result = rhythm_advice(day)
+HARD_THURSDAY: dict[int, tuple[float, bool]] = {1: (55, False), 3: (40, True), 5: (75, False)}
 
-    assert (result.rule, result.session) == ("rhythm_rest", Session("rest"))
-    assert result.on_request == Session("short", (35, 40))
+
+def kinds_on_request(result: Recommendation) -> list[str]:
+    return [session.kind for session in result.on_request]
+
+
+def test_free_day_allows_more_on_request() -> None:
+    # Freitag: kurz oder den langen Samstag vorziehen, hart nicht so kurz nach Mittwoch.
+    friday = rhythm_advice(FR)
+    assert (friday.rule, friday.session) == ("rhythm_rest", Session("rest"))
+    assert friday.on_request[0] == Session("short", (35, 40))
+    assert kinds_on_request(friday) == ["short", "long"]
+    # Montag: Die harte Einheit am Mittwoch käme zu früh danach.
+    assert kinds_on_request(rhythm_advice(MO)) == ["short"]
+    # Ist sie am Donnerstag, passt am Montag auch hart.
+    assert kinds_on_request(rhythm_advice(MO, pattern=HARD_THURSDAY)) == ["short", "hard"]
 
 
 # Donnerstag nach dem harten Mittwoch, Sonntag nach dem langen Samstag.
 @pytest.mark.parametrize("day", [DO, SO])
-def test_no_run_on_request_after_a_hard_or_long_day(day: date) -> None:
+def test_nothing_on_request_after_a_hard_or_long_day(day: date) -> None:
     result = rhythm_advice(day)
 
     assert result.rule == "rhythm_rest"
-    assert result.on_request is None
+    assert result.on_request == ()
 
 
-def test_no_run_on_request_after_more_volume() -> None:
+def test_nothing_on_request_after_more_volume() -> None:
     result = rhythm_advice(FR, extra={MO - timedelta(days=7): (110, False)})
 
     assert result.rule == "rhythm_rest"
-    assert result.on_request is None
+    assert result.on_request == ()
 
 
-def test_only_free_days_of_the_rhythm_allow_a_run_on_request() -> None:
-    assert rhythm_advice(DI).on_request is None
-    assert rhythm_advice(MI).on_request is None
+def test_wishes_only_on_free_or_easy_days() -> None:
+    # Dienstag ist locker, aber am Mittwoch kommt die harte Einheit.
+    assert rhythm_advice(DI).on_request == ()
+    assert rhythm_advice(MI).on_request == ()
+
+
+def test_no_hard_on_request_without_base_or_after_two_hard() -> None:
+    short_runs = {1: (35, False), 3: (30, True), 5: (38, False)}
+    assert "hard" not in kinds_on_request(rhythm_advice(MO, pattern=short_runs))
+    # Am Dienstag zusätzlich hart gelaufen: zwei harte Einheiten in den letzten 7 Tagen.
+    extra_hard: Days = {DI: (40, True)}
+    result = rhythm_advice(MO, extra=extra_hard, pattern=HARD_THURSDAY)
+    assert "hard" not in kinds_on_request(result)
+
+
+# --- Pausen, Steigerung und Grenzen (Simulation) ---
+
+
+def test_free_day_after_four_days_without_a_run() -> None:
+    result = rhythm_advice(MO, without=[SA])
+
+    assert (result.rule, result.session.kind) == ("free_day_after_break", "easy")
+    assert result.alternatives[-1] == Session("rest")
+
+
+def test_comeback_after_a_pause() -> None:
+    pause = [MO - timedelta(days=days) for days in range(1, 23)]
+    result = rhythm_advice(MO, without=pause)
+
+    # Locker und kürzer als die üblichen 55 Minuten, nicht an zwei Tagen hintereinander.
+    assert (result.rule, result.session) == ("comeback", Session("easy", (35, 40)))
+    after = rhythm_advice(MO, without=pause[1:], extra={MO - timedelta(days=1): (35, False)})
+    assert (after.rule, after.session) == ("comeback", Session("rest"))
+
+
+def test_no_extra_run_on_request_beyond_the_usual_days() -> None:
+    extra: Days = {DO: (15, False), FR: (15, False), SO: (15, False)}
+    result = rhythm_advice(MO, extra=extra)
+
+    assert result.rule == "rhythm_rest"
+    assert result.on_request == ()
+    assert result.wish_limits[0].startswith("Zusätzlicher Lauf geht heute nicht:")
+
+
+def test_easy_runs_grow_for_long_goals_and_long_runs_stay_in_proportion() -> None:
+    planned = rhythm_advice(DI, weeks=8).session
+    grown = rhythm_advice(DI, weeks=8, goal="half_marathon")
+    low, high = planned.minutes or (0, 0)
+
+    assert grown.session.minutes == (low + 5, high + 5)
+    assert grown.facts[-1] == "Für dein Ziel 5 Minuten länger als üblich"
+    # Höchstens das 2,5-Fache der üblichen 30 Minuten: nicht länger als zuletzt.
+    short_week = {1: (30, False), 3: (30, False), 5: (75, False)}
+    assert rhythm_advice(SA, pattern=short_week).session == Session("long", (70, 75))

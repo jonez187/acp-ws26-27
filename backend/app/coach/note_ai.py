@@ -9,7 +9,7 @@ import json
 from collections.abc import Collection, Sequence
 from datetime import date
 
-from app.coach import explanation
+from app.coach import choices, explanation
 from app.coach.rules import Recommendation, Session
 from app.coach.wording import weekday_text
 
@@ -23,20 +23,34 @@ Antworte nur mit einem JSON-Objekt: {"wahl": <Nummer der Möglichkeit>, "begruen
 So wählst du:
 - Die Möglichkeiten hat der Coach nach seinen Regeln zusammengestellt. Wähl genau eine davon. \
 Etwas anderes gibt es an diesem Tag nicht.
-- Ohne guten Grund bleibt es bei der Möglichkeit „wie geplant“.
+- Will die Person etwas, das zur Wahl steht, nimm genau das. Sie muss es nicht als Wunsch \
+formulieren: „hätte Bock auf Intervalle“, „bin fit und will heute Gas geben“ oder „hab Zeit \
+für eine längere Runde“ zählen genauso. Das gilt nicht bei Beschwerden.
+- Möglichkeiten „auf Wunsch“ nimmst du nur, wenn die Person in diese Richtung will: statt des \
+freien Tages, wenn sie laufen will, härter bei Intervallen, Tempo, schnell laufen oder Gas \
+geben, lang bei einem langen oder längeren Lauf oder viel Zeit. Ist sie fit und will einfach \
+mehr, ohne Richtung, nimm eine härtere Möglichkeit, wenn eine dabei ist.
+- Ohne solche Angaben und ohne guten Grund bleibt es bei der Möglichkeit „wie geplant“.
 - Wenig Zeit, Müdigkeit, schlechter Schlaf oder Stress sprechen für eine leichtere Möglichkeit.
-- Lust auf mehr reicht für eine härtere Möglichkeit, wenn eine dabei ist. Ist keine dabei, \
-bleib bei „wie geplant“ und erklär mit dem bisherigen Training, warum heute mehr nicht gut \
-wäre, etwa weil am Tag davor hart oder lang gelaufen wurde. Erwähne nicht, was sonst zur Wahl \
-stand oder fehlt.
+- Steht nicht zur Wahl, was die Person will, bleib bei „wie geplant“ oder nimm eine lockere \
+Möglichkeit, wenn sie dem näher kommt, nie eine andere anstrengende Art. Will sie laufen, ist \
+ein lockerer Lauf näher als ein Ruhetag.
 - Bei Beschwerden wählst du eine leichtere Möglichkeit oder den Ruhetag. Du deutest die \
-Beschwerden nicht, stellst keine Diagnose und gibst keine Behandlungstipps. Bei starken oder \
-anhaltenden Beschwerden rätst du, sie ärztlich abklären zu lassen.
+Beschwerden nicht, stellst keine Diagnose, gibst keine Behandlungstipps und behauptest nicht, \
+dass etwas den Körper oder die Beschwerden schont. Bei starken oder anhaltenden Beschwerden \
+rätst du, sie ärztlich abklären zu lassen.
 
 Für die Begründung:
 - Nutze nur die Angaben unten und den Hinweis. Erfinde nichts dazu.
 - Begründe mit dem Training und dem Hinweis. Sprich nicht von „Möglichkeiten“, „Optionen“, \
-Nummern oder Regeln. Schreib nicht, dass du etwas wählst, sondern was heute dran ist.
+Nummern, Regeln oder Plan. Schreib nicht, dass du etwas wählst, sondern was heute dran ist.
+- Wollte die Person etwas anderes, sag ehrlich, dass das heute nicht dran ist, und nenn den \
+Grund aus dem Training: unter „Auf Wunsch nicht möglich“ oder in Regel und Begründung oben, \
+etwa eine harte Einheit am Tag davor. Erfinde keinen Grund.
+- Unter „Auf Wunsch nicht möglich“ steht jeder Grund bei seiner Art. Nenn nur den Grund zu \
+dem, was die Person will: bei einem langen oder längeren Lauf den zum langen Lauf, bei \
+Intervallen oder Tempo den zur harten Einheit, wenn sie einfach laufen will, den zum \
+zusätzlichen Lauf.
 - Übernimm Zahlen genau so, wie sie unten stehen. Nenn keine anderen Zahlen.
 - Sprich vom Tag so, wie er unten heißt („heute“), außer unten steht etwas anderes.
 - Keine Aufzählung, keine Überschrift, keine Emojis.
@@ -53,12 +67,22 @@ def option_lines(recommendation: Recommendation, options: Sequence[Session]) -> 
             label = "wie geplant"
         elif proposal and session == proposal.session:
             label = "härter, von den Regeln angeboten"
-        elif session == recommendation.on_request:
-            label = "statt des freien Tages, wenn Lust und Zeit da sind"
+        elif session in recommendation.on_request:
+            label = _wish_label(recommendation, session)
         else:
             label = "leichter"
         lines.append(f"{number}. {label}: {explanation.session_text(session)}")
     return lines
+
+
+def _wish_label(recommendation: Recommendation, session: Session) -> str:
+    if session.kind == "long":
+        return "auf Wunsch: langer Lauf vorgezogen"
+    if session.kind == "hard":
+        return "auf Wunsch: härter"
+    if recommendation.session.kind == "rest":
+        return "auf Wunsch: statt des freien Tages, wenn Lust und Zeit da sind"
+    return "auf Wunsch"
 
 
 def message_lines(
@@ -77,6 +101,11 @@ def message_lines(
         *sent,
         "Möglichkeiten:",
         *option_lines(recommendation, options),
+        *(
+            ["Auf Wunsch nicht möglich:", *recommendation.wish_limits]
+            if recommendation.wish_limits and not choices.has_complaint(text)
+            else []
+        ),
         f"Hinweis: „{text}“",
         *([_weekdays_line(today, day)] if day != today else []),
     ]

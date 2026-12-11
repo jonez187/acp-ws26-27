@@ -2,8 +2,9 @@
 
 Zur Wahl steht, was die Regeln an diesem Tag erlauben: die geplante Einheit, ihre leichteren
 Alternativen, der kurze Lauf von "Weniger Zeit" (US-08) und ein Ruhetag. Bieten die Regeln
-etwas Härteres an (Angebot oder Nachholen, US-17) oder an einem freien Tag im Rhythmus einen
-kurzen Lauf, steht auch das zur Wahl. Bei Beschwerden nur, was leichter ist als geplant.
+etwas Härteres an (Angebot oder Nachholen, US-17) oder erlauben sie auf Wunsch mehr (ein
+kurzer Lauf am freien Tag, hart, ein vorgezogener langer Lauf), steht auch das zur Wahl. Bei
+Beschwerden nur, was leichter ist als geplant.
 """
 
 import re
@@ -64,8 +65,7 @@ def options(recommendation: Recommendation, text: str) -> list[Session]:
         found = [session for session in lighter if session != planned] or [REST]
     else:
         harder = [proposal.session] if proposal and proposal.choice != "accept" else []
-        if recommendation.on_request:
-            harder.append(recommendation.on_request)
+        harder.extend(recommendation.on_request)
         found = [planned, *harder, *lighter]
     return list(dict.fromkeys(found))
 

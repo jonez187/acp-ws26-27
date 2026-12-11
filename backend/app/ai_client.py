@@ -4,6 +4,7 @@ Schlüssel, Adresse und Modell kommen aus Umgebungsvariablen, siehe backend/.env
 Ohne Schlüssel gibt es keine KI, die App nutzt dann die Begründung der Regeln.
 """
 
+import io
 import json
 import os
 import urllib.error
@@ -73,6 +74,20 @@ class OpenAiCompatibleClient:
                 "User-Agent": "ai-running-coach",
             },
         )
+        try:
+            return self._send(request)
+        except urllib.error.HTTPError as error:
+            # Groq prüft JSON-Antworten selbst und lehnt sie gelegentlich ab, obwohl ein zweiter
+            # Versuch klappt. Dann einmal wiederholen.
+            details = error.read()
+            if not (as_json and error.code == 400 and b"json_validate_failed" in details):
+                raise urllib.error.HTTPError(
+                    error.url, error.code, error.reason, error.headers, io.BytesIO(details)
+                ) from None
+            return self._send(request)
+
+    @staticmethod
+    def _send(request: urllib.request.Request) -> str:
         with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
             answer = json.load(response)
         return answer["choices"][0]["message"]["content"] or ""
