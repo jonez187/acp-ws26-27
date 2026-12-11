@@ -2524,7 +2524,8 @@ fieldset.plain,
 }
 
 .status.waiting strong,
-.status.uploading strong {
+.status.uploading strong,
+.status.searching strong {
   font-weight: 500;
   color: var(--muted);
 }
@@ -3243,6 +3244,328 @@ fieldset.plain,
     width: 44px;
     overflow: hidden;
     white-space: nowrap;
+  }
+}
+
+/* Garmin Connect im Profil (US-20) */
+.garmin-settings {
+  margin-top: 24px;
+}
+
+.garmin-settings h2 {
+  margin: 0 0 8px;
+}
+
+.garmin-settings p {
+  max-width: 68ch;
+}
+
+.garmin-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.garmin-settings .text-field input {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: 420px;
+}
+
+.garmin-settings .error:empty {
+  display: none;
+}
+
+.garmin-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* Letztes Element der Karte: kein Abstand darunter */
+.garmin-help {
+  margin-bottom: 0;
+}
+
+.garmin-connected > :last-child {
+  margin-bottom: 0;
+}
+
+.garmin-help ol {
+  max-width: 68ch;
+  margin: 4px 0 0;
+  padding-left: 22px;
+  color: var(--muted);
+}
+
+.garmin-help li + li {
+  margin-top: 4px;
+}
+
+.garmin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.garmin-actions .confirm-delete {
+  flex-basis: 100%;
+}
+
+.garmin-expiry {
+  padding-left: 12px;
+  border-left: 3px solid var(--note);
+}
+
+.garmin-expiry.expired {
+  border-left-color: var(--error);
+  color: var(--error);
+}
+
+.garmin-settings .choice-group {
+  margin-top: 20px;
+}
+
+/* Abruf aus Garmin auf der Import-Seite */
+.garmin-fetch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 16px;
+  padding: 14px 16px 14px 18px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.garmin-fetch p {
+  margin: 0;
+}
+
+.garmin-fetch-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--easy);
+}
+
+.garmin-fetch svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.garmin-fetch-text {
+  flex: 1 1 200px;
+}
+
+.garmin-fetch-title {
+  font-weight: 700;
+}
+
+.garmin-fetch .button svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
+
+.garmin-fetch .button.fetching svg {
+  animation: garmin-spin 1s linear infinite;
+}
+
+@keyframes garmin-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garmin-fetch .button.fetching svg {
+    animation: none;
+  }
+}
+
+/* Knopf im Kopf. Mit ihm zeigt „Import“ auf schmalen Bildschirmen nur das Zeichen. */
+@media (max-width: 440px) {
+  .header-actions.with-sync .header-action:not(.round) {
+    width: 44px;
+    padding: 0;
+  }
+
+  .header-actions.with-sync .header-action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.header-sync {
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.header-sync svg {
+  stroke-linejoin: round;
+}
+
+.header-sync.fetching svg {
+  animation: garmin-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-sync.fetching svg {
+    animation: none;
+  }
+}
+
+.garmin-fetch-hint {
+  margin: 16px 0 0;
+}
+
+/* Meldung zum Abruf aus Garmin, unten am Rand (US-20) */
+.sync-toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(380px, calc(100vw - 24px));
+  padding: 12px 10px 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: var(--raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+  animation: sync-toast-in 0.3s var(--ease-out) both;
+}
+
+@keyframes sync-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.sync-toast p {
+  margin: 0;
+}
+
+.sync-toast-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.sync-toast-icon .spinner {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.sync-toast-icon svg {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sync-toast.check svg {
+  stroke: var(--ok);
+}
+
+.sync-toast.check svg path {
+  stroke-dasharray: 16;
+  animation: feedback-check 0.4s ease-out 0.1s both;
+}
+
+.sync-toast.error svg {
+  stroke: var(--error);
+}
+
+.sync-toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sync-toast-title {
+  font-weight: 700;
+}
+
+.sync-toast-detail {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.sync-toast progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 6px;
+  accent-color: var(--accent);
+}
+
+.sync-toast-link {
+  flex: none;
+  font-weight: 600;
+}
+
+.sync-toast-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.sync-toast-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.sync-toast-close svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+@media (max-width: 560px) {
+  /* Über der Leiste mit den Reitern */
+  .sync-toast {
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-toast,
+  .sync-toast.check svg path {
+    animation: none;
   }
 }
 

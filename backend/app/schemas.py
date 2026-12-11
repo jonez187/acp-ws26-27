@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.activity_import.types import MAX_NAME_LENGTH
 from app.coach.choices import MAX_TEXT_LENGTH as MAX_NOTE_LENGTH
@@ -320,6 +320,41 @@ class AiData(BaseModel):
     host: str | None
     # Ob Hinweise zum Tag an die KI gehen dürfen (US-15).
     note_consent: bool
+
+
+class GarminData(BaseModel):
+    """Verbindung zu Garmin Connect. Den Schlüssel gibt die API nie zurück."""
+
+    connected: bool
+    connected_at: datetime | None
+    key_expires_at: datetime | None
+    last_fetch_at: datetime | None
+
+
+class GarminKeyUpdate(BaseModel):
+    # SecretStr: erscheint nicht in Ausgaben oder Logs des Modells.
+    api_key: SecretStr
+    # Laufzeit, die beim Erstellen des Schlüssels bei Garmin gewählt wurde.
+    valid_days: Literal[30, 90, 180, 365] = 90
+
+
+class GarminPlannedRun(BaseModel):
+    """Ein neuer Lauf bei Garmin, der noch geholt werden muss."""
+
+    activity_id: int
+    start_time: datetime
+
+
+class GarminPlan(BaseModel):
+    """Neue Läufe bei Garmin, die ältesten zuerst. Geholt wird jeder einzeln."""
+
+    runs: list[GarminPlannedRun]
+
+
+class GarminRunData(BaseModel):
+    """Ergebnis für einen geholten Lauf, wie beim Upload einer Datei."""
+
+    results: list[ImportResult]
 
 
 class AiSettingUpdate(BaseModel):

@@ -208,3 +208,32 @@ class ActivityDetailsRecord(Base):
 
     activity_id: Mapped[int] = mapped_column(ForeignKey("activity.id"), primary_key=True)
     data: Mapped[dict[str, Any]] = mapped_column(CompressedJson)
+
+
+class GarminConnection(Base):
+    """Verbindung zu Garmin Connect (US-20). Höchstens eine Zeile.
+
+    Der Schlüssel liegt nur verschlüsselt hier, siehe app/secret_box.py.
+    """
+
+    __tablename__ = "garmin_connection"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sealed_key: Mapped[str]
+    connected_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Aus der Laufzeit, die beim Erstellen des Schlüssels bei Garmin gewählt wurde.
+    key_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+    # Wann zuletzt vollständig abgerufen wurde. None: noch nie.
+    last_fetch_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
+
+
+class GarminFetched(Base):
+    """Aktivitäten bei Garmin, aus denen beim Abruf kein Lauf wurde (US-20).
+
+    Nur die Nummer, keine Daten. So werden sie nicht bei jedem Abruf neu geladen. Ob ein
+    Lauf schon da ist, zeigt seine Startzeit. Gelöschte Läufe kommen deshalb wieder.
+    """
+
+    __tablename__ = "garmin_fetched"
+
+    activity_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
