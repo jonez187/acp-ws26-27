@@ -308,7 +308,7 @@ def _hard_wish_problem(situation: Situation) -> str | None:
     if not rhythm.exists:
         return None
     if rhythm.after(1) == "long":
-        return "Am Tag danach steht dein langer Lauf an."
+        return "Sie käme direkt vor deinem langen Lauf."
     later = next((days for days in range(1, WISH_HARD_GAP) if rhythm.after(days) == "hard"), None)
     if later:
         return f"Deine nächste harte Einheit steht {_days_text(later)} danach an."

@@ -1131,6 +1131,181 @@ fieldset.plain,
   color: inherit;
 }
 
+/*
+ * Lockerer Lauf statt eines nicht möglichen Wunsches (US-26). Er hängt unten an der
+ * Begründung der KI: kleiner Abstand, und die Ecken dazwischen sind fast eckig.
+ */
+.ai-answer {
+  max-width: 68ch;
+}
+
+.ai-answer .ai-explanation {
+  transition: border-radius 0.22s var(--ease-out);
+}
+
+.ai-answer.has-suggestion .ai-explanation {
+  border-bottom-right-radius: 5px;
+  border-bottom-left-radius: 5px;
+}
+
+/* Dunkel, damit er auf jeder Kartenfarbe auffällt, auch auf dem Grün lockerer Läufe. */
+.suggestion {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0 14px;
+  margin-top: 4px;
+  padding: 14px 8px 14px 20px;
+  border-radius: 5px 5px 16px 16px;
+  color: var(--text);
+  background: var(--deep);
+}
+
+.suggestion p {
+  margin: 0;
+}
+
+.suggestion-label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.suggestion-session strong {
+  margin-right: 6px;
+  font-family: var(--display);
+  font-size: 1.15rem;
+}
+
+.suggestion-session {
+  display: block;
+}
+
+.suggestion-take {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 22px;
+  font-weight: 700;
+  color: var(--deep);
+  background: var(--easy);
+  cursor: pointer;
+}
+
+.suggestion-take:hover {
+  background: var(--text);
+}
+
+.suggestion-dismiss {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.suggestion-dismiss:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.suggestion-dismiss svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.suggestion button:focus-visible {
+  outline-color: var(--text);
+}
+
+.suggestion button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.suggestion .suggestion-problem {
+  grid-column: 1 / -1;
+  padding: 10px 12px 0 0;
+  font-size: 0.9rem;
+  color: var(--error);
+}
+
+/* Auf dem Handy steht der Knopf in voller Breite darunter. */
+@media (max-width: 560px) {
+  .suggestion {
+    grid-template-columns: auto 1fr auto;
+    gap: 12px 10px;
+    padding: 14px 14px 16px;
+  }
+
+  /* Die Dauer in eine eigene Zeile, sonst bricht der Name mitten um. */
+  .suggestion-session strong {
+    display: block;
+    font-size: 1.05rem;
+  }
+
+  .suggestion-take {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .suggestion-dismiss {
+    align-self: start;
+    margin: -6px -8px 0 0;
+  }
+
+  .suggestion .suggestion-problem {
+    padding: 0;
+  }
+}
+
+/* Übernommen: wird zur Fußzeile der Begründung, die Empfehlung oben ist jetzt wichtiger. */
+.suggestion-taken {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 12px 20px;
+  border-radius: 5px 5px 16px 16px;
+  background: rgb(255 255 255 / 40%);
+}
+
+.suggestion-taken p {
+  margin: 0;
+}
+
+.suggestion-taken .feedback-check {
+  stroke: var(--deep);
+}
+
+/* Nur direkt nach dem Übernehmen: Der Haken zeichnet sich. */
+.suggestion-taken.just-taken .feedback-check path {
+  stroke-dasharray: 16;
+  animation: feedback-check 0.4s ease-out 0.1s both;
+}
+
+.suggestion-taken.just-taken .feedback-check circle {
+  animation: feedback-pop 0.3s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-answer .ai-explanation {
+    transition: none;
+  }
+
+  .suggestion-taken.just-taken .feedback-check path,
+  .suggestion-taken.just-taken .feedback-check circle {
+    animation: none;
+  }
+}
+
 .why-rules {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));

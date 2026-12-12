@@ -96,6 +96,7 @@ function CoachNote({ note, reaction, day, onSend }: Props) {
     }
   }
 
+
   if (!isEditing && note) {
     return (
       <SmoothHeight className="coach-note-frame">
