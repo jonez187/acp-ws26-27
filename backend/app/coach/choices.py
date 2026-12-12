@@ -8,6 +8,7 @@ Beschwerden nur, was leichter ist als geplant.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -39,10 +40,22 @@ class Note:
     # Begründung der KI.
     reason: str
     model: str
+    # Index eines lockeren Laufs statt eines nicht möglichen Wunsches (US-26).
+    alternative_index: int | None = None
+    # None: noch offen, False: verworfen.
+    accepted: bool | None = None
 
     @property
     def session(self) -> Session:
+        if self.accepted and self.alternative is not None:
+            return self.alternative
         return self.options[self.chosen]
+
+    @property
+    def alternative(self) -> Session | None:
+        if self.alternative_index is None:
+            return None
+        return self.options[self.alternative_index]
 
     @property
     def complaint(self) -> bool:
@@ -68,6 +81,23 @@ def options(recommendation: Recommendation, text: str) -> list[Session]:
         harder.extend(recommendation.on_request)
         found = [planned, *harder, *lighter]
     return list(dict.fromkeys(found))
+
+
+def alternative(data: object, found: Sequence[Session], chosen: int, text: str) -> int | None:
+    """Index der Alternative aus der Antwort der KI, None wenn keine passt.
+
+    Nur ein lockerer oder kurzer Lauf, nie die Wahl selbst und nie bei Beschwerden. So kommt
+    nichts Hartes oder Langes durch die Hintertür, auch wenn die KI etwas anderes nennt.
+    """
+    if not isinstance(data, dict) or has_complaint(text):
+        return None
+    number = data.get("alternative")
+    # bool ist in Python auch ein int.
+    if not isinstance(number, int) or isinstance(number, bool):
+        return None
+    if not 1 <= number <= len(found) or number - 1 == chosen:
+        return None
+    return number - 1 if found[number - 1].kind in ("easy", "short") else None
 
 
 def is_still_valid(note: Note, recommendation: Recommendation) -> bool:

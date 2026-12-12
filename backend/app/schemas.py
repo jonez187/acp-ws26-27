@@ -220,6 +220,15 @@ class NoteData(BaseModel):
     model: str
     # Ob der Hinweis nach Beschwerden klingt. Dann gab es nur Leichteres zur Wahl.
     complaint: bool
+    # Lockerer Lauf statt eines nicht möglichen Wunsches (US-26), null ohne.
+    alternative: SessionData | None
+    # true: übernommen, dann ist die Alternative die Empfehlung. false: verworfen. null: offen.
+    accepted: bool | None
+
+
+class AlternativeDecision(BaseModel):
+    day: date
+    accept: bool
 
 
 FeedbackRating = Literal["helpful", "not_helpful"]

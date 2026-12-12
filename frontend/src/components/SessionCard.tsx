@@ -5,6 +5,7 @@ import { formatHours, formatShortDay } from '../format'
 import { useHasChanged } from '../motion'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
+import AiAlternative from './AiAlternative'
 import AiExplanation from './AiExplanation'
 import AiPanel from './AiPanel'
 import CoachNote from './CoachNote'
@@ -21,6 +22,8 @@ type Props = {
   onReact: (reaction: Reaction | null) => Promise<void>
   note: Note | null
   onNote: (text: string | null) => Promise<NoteOutcome>
+  /** Übernimmt oder verwirft die Alternative der KI. Wirft, wenn das nicht ging. */
+  onDecideAlternative: (accept: boolean) => Promise<void>
   /** Welche Begründung zu sehen ist, sobald sie aufgeklappt und geladen ist. */
   onTextShown: (source: 'ai' | 'rules') => void
 }
@@ -38,7 +41,7 @@ function runMinutes(minutes: number): string {
 /** Die empfohlene Einheit mit Ablauf und Begründung. Die Farbe zeigt die Art. */
 function SessionCard(props: Props) {
   const { recommendation, usedRuns, activities, dayLabel, reaction, canShorten, onReact } = props
-  const { note, onNote, onTextShown } = props
+  const { note, onNote, onDecideAlternative, onTextShown } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
   // Die KI wird erst gefragt, wenn jemand die Begründung sehen will. Danach bleibt die
@@ -60,7 +63,10 @@ function SessionCard(props: Props) {
             {dayLabel}
             {note ? ', nach deinem Hinweis' : isGeneral && ', allgemeine Empfehlung'}
           </p>
-          <h2 id="session-title">{text.title}</h2>
+          {/* Fokusziel, wenn die Alternative der KI übernommen wurde. */}
+          <h2 id="session-title" tabIndex={-1}>
+            {text.title}
+          </h2>
         </div>
         {session.minutes && (
           <dl>
@@ -123,9 +129,21 @@ function SessionCard(props: Props) {
         <div className="why">
           {/* Mit Hinweis begründet die KI ihre Wahl, sonst erklärt sie die Empfehlung. */}
           {note ? (
-            <AiPanel title="Warum die KI so gewählt hat" model={note.model}>
-              <p className="ai-text">{note.reason}</p>
-            </AiPanel>
+            <div
+              className={`ai-answer${note.alternative && note.accepted !== false ? ' has-suggestion' : ''}`}
+            >
+              <AiPanel title="Warum die KI so gewählt hat" model={note.model}>
+                <p className="ai-text">{note.reason}</p>
+              </AiPanel>
+              <AiAlternative
+                note={note}
+                onDecide={async (accept) => {
+                  await onDecideAlternative(accept)
+                  if (!accept) return
+                  requestAnimationFrame(() => document.getElementById('session-title')?.focus())
+                }}
+              />
+            </div>
           ) : (
             openedFor === explanationKey && (
               <AiExplanation key={explanationKey} onShown={onTextShown} />

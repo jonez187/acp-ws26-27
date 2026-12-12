@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  decideAlternative,
   decideProposal,
   fetchToday,
   saveFeedback,
@@ -30,10 +31,12 @@ type ContentProps = {
   onDecide: (choice: ProposalChoice | null) => Promise<void>
   onReact: (reaction: Reaction | null) => Promise<void>
   onNote: (text: string | null) => Promise<NoteOutcome>
+  onDecideAlternative: (accept: boolean) => Promise<void>
   onRate: (rating: FeedbackRating, comment: string | null, source: TextSource) => Promise<void>
 }
 
-function Content({ content, onDecide, onReact, onNote, onRate }: ContentProps) {
+function Content(props: ContentProps) {
+  const { content, onDecide, onReact, onNote, onDecideAlternative, onRate } = props
   const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
@@ -68,6 +71,7 @@ function Content({ content, onDecide, onReact, onNote, onRate }: ContentProps) {
         onReact={onReact}
         note={content.note}
         onNote={onNote}
+        onDecideAlternative={onDecideAlternative}
         onTextShown={(source) => setSeen({ key, source })}
       />
 
@@ -145,6 +149,9 @@ function TodayPage() {
           const { result, today } = await saveNote(content.day, text)
           setState({ kind: 'ready', today })
           return result
+        }}
+        onDecideAlternative={async (accept) => {
+          setState({ kind: 'ready', today: await decideAlternative(content.day, accept) })
         }}
         onRate={async (rating, comment, source) => {
           const key = content.recommendation_key

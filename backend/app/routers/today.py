@@ -33,6 +33,7 @@ from app.routers.ai import AiClientDep, has_note_consent, is_enabled
 from app.clock import get_now
 from app.schemas import (
     ActivityData,
+    AlternativeDecision,
     ExplanationData,
     FeedbackData,
     FeedbackRequest,
@@ -193,10 +194,37 @@ def save_note(
             reason=reason,
             model=ai_client.model,
             created_at=now,
+            alternative=choices.alternative(_json(answer), options, chosen, text),
         )
     )
     session.commit()
     return NoteResult(result="chosen", today=_remember_plan(session, now, request.day))
+
+
+def _json(answer: str) -> object:
+    """parse hat die Antwort schon als JSON geprüft."""
+    return json.loads(answer)
+
+
+@router.put("/note/alternative")
+def decide_alternative(
+    decision: AlternativeDecision, session: SessionDep, now: NowDep
+) -> TodayData:
+    """Übernimmt oder verwirft den lockeren Lauf, den die KI statt eines nicht möglichen
+    Wunsches vorschlägt (US-26). Übernommen ist er die Empfehlung des Tages."""
+    loaded = _load(session, now)
+    today = loaded[1] if loaded else None
+    stored = session.get(DayNote, decision.day)
+    if today is None or today.day != decision.day or today.note is None or stored is None:
+        raise HTTPException(409, OUTDATED)
+    if today.note.alternative is None:
+        raise HTTPException(409, "Zu diesem Hinweis gibt es keine Alternative.")
+    if stored.accepted not in (None, decision.accept):
+        # Etwa in einem zweiten Tab schon anders entschieden.
+        raise HTTPException(409, OUTDATED)
+    stored.accepted = decision.accept
+    session.commit()
+    return _remember_plan(session, now, decision.day)
 
 
 @router.post("/feedback", status_code=201)
@@ -336,6 +364,8 @@ def _note(stored: DayNote) -> Note:
         chosen=stored.chosen,
         reason=stored.reason,
         model=stored.model,
+        alternative_index=stored.alternative,
+        accepted=stored.accepted,
     )
 
 

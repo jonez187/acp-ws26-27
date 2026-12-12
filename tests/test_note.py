@@ -147,6 +147,8 @@ def test_ai_chooses_from_what_the_rules_allow(client: TestClient, ai: FakeAi) ->
         "reason": REASON,
         "model": "test-modell",
         "complaint": False,
+        "alternative": None,
+        "accepted": None,
     }
     # Die Begründung der Regeln bleibt.
     assert found["recommendation"]["facts"] == before["recommendation"]["facts"]
@@ -215,6 +217,41 @@ def test_short_run_instead_of_a_free_day(
     assert found["headline"].endswith("Heute reicht etwas Kurzes.")
     # Kürzer geht es nicht, der Tag war ohnehin frei.
     assert found["can_shorten"] is False
+
+
+def test_alternative_can_be_accepted_or_dismissed(
+    coach: tuple[Coach, TestClient], client: TestClient, ai: FakeAi
+) -> None:
+    coach[0].now = TUESDAY - timedelta(days=1)
+    day = "2026-11-30"
+    ai.answer = json.dumps(
+        {"wahl": 1, "begruendung": "Heute bleibt es beim freien Tag.", "alternative": 2}
+    )
+
+    found = send(client, "Hätte Lust auf Intervalle.", day)["today"]["content"]
+
+    assert found["recommendation"]["session"] == REST_DATA
+    assert found["note"]["alternative"]["kind"] == "short"
+    assert found["note"]["accepted"] is None
+
+    response = client.put(f"{URL}/alternative", json={"day": day, "accept": True})
+    assert response.status_code == 200, response.text
+    accepted = response.json()["content"]
+    assert accepted["recommendation"]["session"] == found["note"]["alternative"]
+    assert accepted["note"]["accepted"] is True
+    assert content(client) == accepted
+    # Entschieden ist entschieden, etwa in einem zweiten Tab.
+    assert client.put(f"{URL}/alternative", json={"day": day, "accept": False}).status_code == 409
+
+    removed = send(client, None, day)["today"]["content"]
+    assert removed["note"] is None and removed["recommendation"]["session"] == REST_DATA
+    assert client.put(f"{URL}/alternative", json={"day": day, "accept": True}).status_code == 409
+
+    send(client, "Hätte Lust auf Intervalle.", day)
+    client.put(f"{URL}/alternative", json={"day": day, "accept": False})
+    dismissed = content(client)
+    assert dismissed["note"]["accepted"] is False
+    assert dismissed["recommendation"]["session"] == REST_DATA
 
 
 def test_planned_choice_keeps_the_recommendation(client: TestClient, ai: FakeAi) -> None:
@@ -531,6 +568,24 @@ def test_less_time_run_is_not_offered_twice() -> None:
 )
 def test_has_complaint(note: str, complaint: bool) -> None:
     assert choices.has_complaint(note) is complaint
+
+
+@pytest.mark.parametrize(
+    ("number", "text", "expected"),
+    [
+        (3, "Hätte Lust auf mehr.", 2),
+        (1, "Hätte Lust auf mehr.", None),  # die Wahl selbst
+        (2, "Hätte Lust auf mehr.", None),  # hart
+        (4, "Hätte Lust auf mehr.", None),  # Ruhetag
+        (5, "Hätte Lust auf mehr.", None),
+        (True, "Hätte Lust auf mehr.", None),
+        (None, "Hätte Lust auf mehr.", None),
+        (3, "Mein Knie tut weh.", None),
+    ],
+)
+def test_only_an_easy_run_is_an_alternative(number: Any, text: str, expected: int | None) -> None:
+    found = [EASY_SESSION, HARD_SESSION, SHORT_SESSION, REST]
+    assert choices.alternative({"alternative": number}, found, 0, text) == expected
 
 
 def test_stale_note_is_ignored() -> None:

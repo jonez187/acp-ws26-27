@@ -58,6 +58,10 @@ export type Note = {
   model: string
   /** Klingt nach Beschwerden. Dann gab es nur Leichteres zur Wahl. */
   complaint: boolean
+  /** Lockerer Lauf statt eines nicht möglichen Wunsches (US-26), null ohne. */
+  alternative: Session | null
+  /** true: übernommen, dann ist sie die Empfehlung. false: verworfen. null: noch offen. */
+  accepted: boolean | null
 }
 
 export type FeedbackRating = 'helpful' | 'not_helpful'
@@ -181,6 +185,15 @@ export function saveFeedback(
 export type NoteOutcome = 'chosen' | 'removed' | 'error' | 'invalid'
 
 export type NoteResult = { result: NoteOutcome; today: Today }
+
+/** Übernimmt oder verwirft den lockeren Lauf, den die KI statt eines Wunsches vorschlägt. */
+export function decideAlternative(day: string, accept: boolean): Promise<Today> {
+  return requestJson<Today>('/api/today/note/alternative', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, accept }),
+  })
+}
 
 /** Die KI wählt nach dem Hinweis zum Tag. null oder leer entfernt ihn. */
 export function saveNote(day: string, text: string | null): Promise<NoteResult> {

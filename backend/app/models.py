@@ -172,6 +172,10 @@ class DayNote(Base):
     reason: Mapped[str]
     model: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    # Index eines lockeren Laufs, den die KI statt eines nicht möglichen Wunsches vorschlägt
+    # (US-26). accepted: übernommen, verworfen oder (None) noch offen.
+    alternative: Mapped[int | None]
+    accepted: Mapped[bool | None]
 
 
 class DayFeedback(Base):
