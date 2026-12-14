@@ -213,14 +213,15 @@ class NoteData(BaseModel):
     text: str
     # Was die Regeln geplant hatten.
     planned: SessionData
-    # Was zur Wahl stand, chosen ist der Index der Wahl.
+    # Was zur Wahl oder als Vorschlag bereitstand, chosen ist der Index der Wahl.
     options: list[SessionData]
     chosen: int
     reason: str
     model: str
     # Ob der Hinweis nach Beschwerden klingt. Dann gab es nur Leichteres zur Wahl.
     complaint: bool
-    # Lockerer Lauf statt eines nicht möglichen Wunsches (US-26), null ohne.
+    # Vorschlag: lockerer Lauf statt eines nicht möglichen Wunsches (US-26) oder ein Wunsch,
+    # der geht, aber nicht ideal ist (US-27). null ohne.
     alternative: SessionData | None
     # true: übernommen, dann ist die Alternative die Empfehlung. false: verworfen. null: offen.
     accepted: bool | None

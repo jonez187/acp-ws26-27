@@ -72,8 +72,9 @@ WISH_HARD_GAP = 3
 # Ein langer Lauf auf Wunsch: höchstens so viele Tage vor dem langen Tag und frühestens so
 # viele Tage nach dem letzten langen Lauf.
 WISH_LONG_AHEAD, WISH_LONG_GAP = 2, 5
-# An diesen Tagen darf auf Wunsch mehr gelaufen werden.
-WISH_RULES = {"rhythm_rest", "free_day_after_break", "rhythm_easy", "easy"}
+# Wären mit einer zweiten harten Einheit in 7 Tagen mehr als dieser Anteil der Läufe hart, geht
+# sie auf Wunsch, ist aber nicht ideal.
+WISH_HARD_SHARE = 1 / 3
 # Ab so vielen Tagen ohne Lauf wird ein freier Tag im Rhythmus zu einem lockeren Lauf.
 BREAK_DAYS = 4
 # Nach mehr als so vielen Tagen ohne Lauf (drei Wochen) beginnt ein Wiedereinstieg. Er dauert
@@ -145,6 +146,23 @@ class Proposal:
 
 
 @dataclass(frozen=True)
+class Caution:
+    """Geht auf Wunsch, ist aber nicht ideal. Die Einheit bleibt ein Vorschlag (US-27)."""
+
+    session: Session
+    # Was dagegen spricht, für die KI.
+    reason: str
+
+
+@dataclass(frozen=True)
+class Limit:
+    """Geht auch auf Wunsch nicht, mit dem Grund für die KI. short: ein Lauf am freien Tag."""
+
+    kind: Literal["short", "long", "hard"]
+    reason: str
+
+
+@dataclass(frozen=True)
 class Recommendation:
     rule: RuleId
     rule_text: str
@@ -156,12 +174,14 @@ class Recommendation:
     # True: zu wenig Daten für eine persönliche Empfehlung.
     is_general: bool = False
     proposal: Proposal | None = None
-    # Was auf ausdrücklichen Wunsch statt der Empfehlung gelaufen werden darf: an einem freien
-    # Tag ein kurzer Lauf, an freien und lockeren Tagen auch hart oder ein vorgezogener langer
-    # Lauf, wenn es passt. Wählen kann es nur die KI nach einem Hinweis zum Tag (US-15).
+    # Wünsche an den Coach in drei Stufen (US-15, US-27). Was passt, darf die KI nach einem
+    # Hinweis zum Tag wählen: an einem freien Tag ein kurzer Lauf, hart oder ein vorgezogener
+    # langer Lauf.
     on_request: tuple[Session, ...] = ()
-    # Warum hart oder ein vorgezogener langer Lauf auf Wunsch nicht gehen, für die KI.
-    wish_limits: tuple[str, ...] = ()
+    # Geht, ist aber nicht ideal. Das darf sie nur vorschlagen.
+    with_caution: tuple[Caution, ...] = ()
+    # Geht nicht.
+    wish_limits: tuple[Limit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -250,48 +270,85 @@ def _with_growth(situation: Situation, recommendation: Recommendation) -> Recomm
     return replace(recommendation, session=session, facts=facts)
 
 
-# --- Auf Wunsch (US-15) ---
+# --- Auf Wunsch (US-15, US-27) ---
 
 
 def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recommendation:
-    """Ergänzt, was auf ausdrücklichen Wunsch mehr gelaufen werden darf, und warum der Rest
-    nicht geht."""
-    if recommendation.rule not in WISH_RULES:
-        return recommendation
-    # Braucht ein freier Tag die Pause wirklich, gibt es auch auf Wunsch nichts.
-    if recommendation.rule == "rhythm_rest" and not recommendation.on_request:
-        return recommendation
-    history = situation.history
-    wishes, limits = list(recommendation.on_request), []
+    """Ordnet ein, was jemand stattdessen wollen könnte: passt, geht mit Einschränkung oder
+    geht nicht. Für alles, was nicht geht, steht der Grund dabei."""
+    history, proposal = situation.history, recommendation.proposal
+    planned = recommendation.session.kind
+    # Ein offener Vorschlag steht ohnehin zur Wahl.
+    covered = {planned, proposal.session.kind if proposal else planned}
+    blocked = _nothing_on_request(situation, recommendation)
+    # Auf Wunsch nie der siebte Lauftag in Folge. Den langen Lauf vorzuziehen geht trotzdem, er
+    # kommt nicht dazu, sondern tauscht den Tag.
+    extra_blocked = blocked
+    if planned == "rest" and len(_days(history.between(1, WEEK_BEFORE))) == WEEK_BEFORE:
+        extra_blocked = blocked or f"In den {WEEK_BEFORE} Tagen davor warst du jeden Tag laufen."
+    wishes: list[Session] = []
+    cautions: list[Caution] = []
+    limits: list[Limit] = []
+
+    if planned == "rest":
+        if extra_blocked:
+            limits.append(Limit("short", extra_blocked))
+        else:
+            wishes.append(_short_session(history))
+    if "hard" not in covered:
+        problem = extra_blocked or _hard_wish_problem(situation, planned)
+        session = _hard_session(next_workout(history))
+        if problem:
+            limits.append(Limit("hard", problem))
+        elif concern := _hard_wish_concern(history, planned):
+            cautions.append(Caution(session, concern))
+        else:
+            wishes.append(session)
+    if "long" not in covered:
+        problem = blocked or _long_wish_problem(situation)
+        session = _long_session(history)
+        if problem:
+            limits.append(Limit("long", problem))
+        elif planned == "hard":
+            cautions.append(Caution(session, "Die harte Einheit fällt dafür an diesem Tag aus."))
+        else:
+            wishes.append(session)
+    return replace(
+        recommendation,
+        on_request=tuple(wishes),
+        with_caution=tuple(cautions),
+        wish_limits=tuple(limits),
+    )
+
+
+def _nothing_on_request(situation: Situation, recommendation: Recommendation) -> str | None:
+    """Warum heute gar nichts Zusätzliches oder Anstrengendes geht, None wenn doch."""
+    history, rule = situation.history, recommendation.rule
+    if rule == "comeback":
+        if recommendation.session.kind == "rest":
+            return recommendation.facts[-1]
+        return "Nach deiner Pause sind die ersten drei Wochen nur locker."
+    if rule == "too_little_data":
+        return f"Dafür sind es noch zu wenige Läufe in den {MIN_RUNS_DAYS} Tagen davor."
+    if _has_volume_increased(history):
+        return "Du bist in den 7 Tagen davor deutlich mehr gelaufen als in den Wochen davor."
+    if recommendation.session.kind != "rest":
+        return None
     # An freien Tagen kommt ein Lauf dazu, höchstens einer mehr als die Lauftage der Wochen
     # davor. Die laufende Woche zählt dafür nicht, sonst höbe jeder Wunsch die Grenze an.
-    if recommendation.session.kind == "rest":
-        days = len(_days(history.between(1, WEEK_BEFORE)))
-        if days > max(len(_days(week)) for week in history.weeks[1:]):
-            return replace(
-                recommendation,
-                on_request=(),
-                wish_limits=(
-                    f"Zusätzlicher Lauf geht heute nicht: In den 6 Tagen davor warst du schon an {days} Tagen "
-                    "laufen, öfter als sonst in einer Woche.",
-                ),
-            )
-    hard_problem = _hard_wish_problem(situation)
-    if hard_problem:
-        limits.append(f"Harte Einheit geht heute nicht: {hard_problem}")
-    else:
-        wishes.append(_hard_session(next_workout(history)))
-    long_problem = _long_wish_problem(situation)
-    if long_problem:
-        limits.append(f"Langen Lauf vorziehen geht heute nicht: {long_problem}")
-    else:
-        wishes.append(_long_session(history))
-    return replace(recommendation, on_request=tuple(wishes), wish_limits=tuple(limits))
+    days = len(_days(history.between(1, WEEK_BEFORE)))
+    ran = f"In den {WEEK_BEFORE} Tagen davor warst du schon an {days} Tagen laufen, "
+    if days > max(len(_days(week)) for week in history.weeks[1:]):
+        return f"{ran}öfter als sonst in einer Woche."
+    if rule == "running_days_reached":
+        return f"{ran}das ist so oft wie üblich."
+    return None
 
 
-def _hard_wish_problem(situation: Situation) -> str | None:
+def _hard_wish_problem(situation: Situation, planned: SessionKind) -> str | None:
     """Hart auf Wunsch: genug Grundlage, Abstand zur letzten und zur nächsten harten Einheit,
-    höchstens MAX_HARD_PER_WEEK in 7 Tagen und am Tag danach kein langer Lauf."""
+    höchstens MAX_HARD_PER_WEEK in 7 Tagen, kein langer Lauf am Tag davor oder danach. Für
+    Halbmarathon und Marathon nicht statt des langen Laufs."""
     history, rhythm = situation.history, situation.rhythm
     if history.longest.minutes < MIN_LONGEST_FOR_HARD:
         return (
@@ -300,11 +357,13 @@ def _hard_wish_problem(situation: Situation) -> str | None:
         )
     if _hard_limit_reached(history):
         return f"In den 7 Tagen davor waren schon {MAX_HARD_PER_WEEK} harte Einheiten."
-    # Auch ein unklarer Lauf (None) könnte hart gewesen sein.
-    recent = [run for run in history.between(1, WISH_HARD_GAP - 1) if run.is_hard is not False]
-    if recent:
-        days = (history.day - recent[-1].day).days
-        return f"Die letzte harte Einheit war erst {_days_text(days)} davor."
+    if problem := _recent_hard_problem(history, WISH_HARD_GAP - 1):
+        return problem
+    if any(history.is_long(run) for run in history.on(1)):
+        return "Am Tag davor war ein langer Lauf."
+    if planned == "long" and situation.needs_long_run:
+        goal = GOALS_WITH_LONG_RUN[situation.goal]
+        return f"Für dein Ziel {goal} ist der lange Lauf wichtiger, und der steht an diesem Tag an."
     if not rhythm.exists:
         return None
     if rhythm.after(1) == "long":
@@ -315,26 +374,56 @@ def _hard_wish_problem(situation: Situation) -> str | None:
     return None
 
 
+def _hard_wish_concern(history: History, planned: SessionKind) -> str | None:
+    """Was gegen eine harte Einheit spricht, die sonst möglich ist."""
+    concerns = []
+    if planned == "long" and not _has_long_run(history):
+        concerns.append("Der lange Lauf fehlt dann in dieser Woche.")
+    week = history.between(1, WEEK_BEFORE)
+    hard = 1 + sum(1 for run in week if run.is_hard)
+    if hard > 1 and hard > WISH_HARD_SHARE * (len(week) + 1):
+        concerns.append(
+            f"In den {WEEK_BEFORE} Tagen davor war schon eine harte Einheit. Mit einer zweiten "
+            "wäre mehr als ein Drittel deiner Läufe hart."
+        )
+    return " ".join(concerns) or None
+
+
 def _long_wish_problem(situation: Situation) -> str | None:
     """Den langen Lauf vorziehen: Der lange Tag kommt in den nächsten WISH_LONG_AHEAD Tagen,
     der Tag davor war nicht hart, und der letzte lange Lauf liegt mindestens WISH_LONG_GAP Tage
     zurück. Was am langen Tag selbst dran ist, entscheiden danach die Regeln."""
     history, rhythm = situation.history, situation.rhythm
-    if not rhythm.exists:
-        return "Es gibt keinen festen Tag für den langen Lauf."
-    weekday = history.day.weekday()
-    goal_day = rhythm.long_run_weekday() if situation.needs_long_run else None
-    if not any(
-        rhythm.after(days) == "long"
-        or (not situation.has_habit("long") and goal_day == (weekday + days) % 7)
-        for days in range(1, WISH_LONG_AHEAD + 1)
-    ):
-        return "Dein langer Lauf kommt erst später in der Woche."
-    if any(run.is_hard is not False for run in history.on(1)):
-        return "Am Tag davor war eine harte Einheit."
+    if problem := _recent_hard_problem(history, 1):
+        return problem
     if any(history.is_long(run) for run in history.between(1, WISH_LONG_GAP - 1)):
-        return "Der letzte lange Lauf ist noch keine 5 Tage her."
+        return f"Der letzte lange Lauf ist noch keine {WISH_LONG_GAP} Tage her."
+    if not rhythm.exists:
+        return "Deine Läufe haben noch keinen festen Wochenrhythmus mit einem Tag dafür."
+    if situation.has_habit("long"):
+        long_days = {weekday for weekday, habit in rhythm.habits.items() if habit == "long"}
+    else:
+        goal_day = rhythm.long_run_weekday() if situation.needs_long_run else None
+        long_days = set() if goal_day is None else {goal_day}
+    if not long_days:
+        return "In deinem Wochenrhythmus gibt es keinen langen Lauf."
+    weekday = history.day.weekday()
+    if not any((weekday + days) % 7 in long_days for days in range(1, WISH_LONG_AHEAD + 1)):
+        return f"Dein langer Lauf steht erst in mehr als {WISH_LONG_AHEAD} Tagen an."
     return None
+
+
+def _recent_hard_problem(history: History, days: int) -> str | None:
+    """Ob in so vielen Tagen davor hart gelaufen wurde. Auch ein unklarer Lauf könnte hart
+    gewesen sein."""
+    recent = [run for run in history.between(1, days) if run.is_hard is not False]
+    if not recent:
+        return None
+    hard = [run for run in recent if run.is_hard]
+    before = _days_text((history.day - (hard or recent)[-1].day).days)
+    if hard:
+        return f"Die letzte harte Einheit war erst {before} davor."
+    return f"Dein Lauf {before} davor lässt sich nicht einordnen, er könnte hart gewesen sein."
 
 
 def _days_text(days: int) -> str:
@@ -379,6 +468,10 @@ def _less_time(planned: Recommendation, is_today: bool) -> Recommendation:
         ],
         used_runs=planned.used_runs,
         is_general=planned.is_general,
+        wish_limits=(
+            Limit("hard", "Du hast weniger Zeit angegeben."),
+            Limit("long", "Du hast weniger Zeit angegeben."),
+        ),
     )
 
 
@@ -410,8 +503,8 @@ def _rhythm_rest(situation: Situation) -> Recommendation | None:
         return None
     history, habits = situation.history, situation.rhythm.habits
     days = [weekday_text(day) for day in sorted(habits) if habits[day] not in ("off", "mixed")]
-    # Frei ist der Tag nur aus Gewohnheit. Nach einem harten oder langen Tag und bei deutlich
-    # mehr Umfang braucht es die Pause aber wirklich.
+    # Nach einem harten oder langen Tag und bei deutlich mehr Umfang braucht es die Pause
+    # wirklich, sonst ist der Tag nur aus Gewohnheit frei.
     needs_rest = (
         any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history)
     )
@@ -427,7 +520,6 @@ def _rhythm_rest(situation: Situation) -> Recommendation | None:
             f"Deine üblichen Lauftage: {', '.join(days)}",
         ],
         used_runs=history.between(1, WEEK_BEFORE),
-        on_request=() if needs_rest else (_short_session(history),),
     )
 
 

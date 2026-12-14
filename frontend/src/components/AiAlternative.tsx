@@ -10,8 +10,9 @@ type Props = {
 }
 
 /**
- * Lockerer Lauf, den die KI statt eines nicht möglichen Wunsches vorschlägt (US-26). Hängt
- * unten an ihrer Begründung und lässt sich übernehmen oder verwerfen.
+ * Was die KI nach einem Wunsch vorschlägt: einen lockeren Lauf statt eines nicht möglichen
+ * (US-26) oder den Wunsch selbst, wenn er geht, aber nicht ideal ist (US-27). Hängt unten an
+ * ihrer Begründung und lässt sich übernehmen oder verwerfen.
  */
 function AiAlternative({ note, onDecide }: Props) {
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle')
@@ -79,7 +80,11 @@ function AiAlternative({ note, onDecide }: Props) {
         {/* Derselbe gestrichelte Kreis wie für geplante Tage in "Diese Woche". */}
         <span className={`pill planned ${alternative.kind}`} aria-hidden="true" />
         <p className="suggestion-text">
-          <span className="suggestion-label">Stattdessen möglich</span>{' '}
+          <span className="suggestion-label">
+            {alternative.kind === 'hard' || alternative.kind === 'long'
+              ? 'Geht, aber nicht ideal'
+              : 'Stattdessen möglich'}
+          </span>{' '}
           <span className="suggestion-session">
             <strong>{describeSession(alternative).title}</strong>
             {alternative.minutes && <> {formatMinutes(alternative.minutes)}</>}

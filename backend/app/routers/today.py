@@ -169,8 +169,9 @@ def save_note(
 
     goal = loaded[0] if loaded else ""
     options = choices.options(recommendation, text)
+    suggestions = choices.suggestions(recommendation, text)
     lines = note_ai.message_lines(
-        explanation.sent_lines(today, goal), recommendation, options, text, today.today, today.day
+        explanation.sent_lines(today, goal), recommendation, text, today.today, today.day
     )
     _delete_note(session, request.day)
     try:
@@ -179,7 +180,7 @@ def save_note(
         logger.warning("Keine Wahl der KI: %s", describe_error(error))
         return NoteResult(result="error", today=_remember_plan(session, now, request.day))
     try:
-        chosen, reason = note_ai.parse(answer, len(options), lines)
+        chosen, reason = note_ai.parse(answer, len(options), lines, len(suggestions))
     except note_ai.UnusableAnswer as error:
         # Nur der Grund, siehe UnusableAnswer.
         logger.warning("Unbrauchbare Wahl der KI: %s", error)
@@ -189,12 +190,14 @@ def save_note(
             day=request.day,
             text=text,
             planned=choices.session_to_json(recommendation.session),
-            options=[choices.session_to_json(option) for option in options],
+            options=[
+                choices.session_to_json(option) for option in choices.offered(recommendation, text)
+            ],
             chosen=chosen,
             reason=reason,
             model=ai_client.model,
             created_at=now,
-            alternative=choices.alternative(_json(answer), options, chosen, text),
+            alternative=choices.alternative(_json(answer), options, suggestions, chosen, text),
         )
     )
     session.commit()
@@ -210,8 +213,9 @@ def _json(answer: str) -> object:
 def decide_alternative(
     decision: AlternativeDecision, session: SessionDep, now: NowDep
 ) -> TodayData:
-    """Übernimmt oder verwirft den lockeren Lauf, den die KI statt eines nicht möglichen
-    Wunsches vorschlägt (US-26). Übernommen ist er die Empfehlung des Tages."""
+    """Übernimmt oder verwirft, was die KI nach einem Wunsch vorschlägt: einen lockeren Lauf
+    statt eines nicht möglichen (US-26) oder den Wunsch selbst, wenn er geht, aber nicht ideal
+    ist (US-27). Übernommen ist er die Empfehlung des Tages."""
     loaded = _load(session, now)
     today = loaded[1] if loaded else None
     stored = session.get(DayNote, decision.day)
