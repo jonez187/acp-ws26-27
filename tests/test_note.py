@@ -3,6 +3,7 @@
 import json
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from sqlalchemy import create_engine, text
 from activity_files import make_fit
 from app.coach import choices, note_ai
 from app.coach.choices import Note
-from app.coach.rules import REST, Proposal, Recommendation, Session
+from app.coach.rules import REST, Caution, Limit, Proposal, Recommendation, Session
 from app.coach.training import Intervals
 from app.main import create_app
 from app.clock import get_now
@@ -162,15 +163,17 @@ def test_only_summaries_and_the_note_are_sent(client: TestClient, ai: FakeAi) ->
     lines = message.splitlines()
     assert lines[0] == "Tag der Empfehlung: heute, Dienstag, 01.12."
     assert lines[-9:] == [
-        "Möglichkeiten:",
-        "1. wie geplant: lockerer Lauf, 45–55 min",
-        "2. härter, von den Regeln angeboten: Schwellenintervalle 3 × 5 min, dazwischen "
-        "2 min Traben, mit Ein- und Auslaufen insgesamt 35–40 min",
+        "Das geht:",
+        "1. geplant: lockerer Lauf, 45–55 min",
+        "2. für „hart“: Schwellenintervalle 3 × 5 min, dazwischen 2 min Traben, mit Ein- und "
+        "Auslaufen insgesamt 35–40 min. Andere Intervalle gibt es an diesem Tag nicht, Schwelle und "
+        "VO2max wechseln sich ab, diesmal ist Schwelle dran. Passt, in den 2 Tagen davor war "
+        "nichts Hartes.",
         "3. leichter: kurzer lockerer Lauf, 30–40 min",
         "4. leichter: kurzer lockerer Lauf, 20–30 min",
         "5. leichter: Ruhetag",
-        "Auf Wunsch nicht möglich:",
-        "Langen Lauf vorziehen geht heute nicht: Dein langer Lauf kommt erst später in der Woche.",
+        "Das geht nicht:",
+        "für „lang“: In deinem Wochenrhythmus gibt es keinen langen Lauf.",
         "Hinweis: „Hab heute schlecht geschlafen.“",
     ]
     for private in ("Seerunde", "Konstanz", "47.", "lauf.fit", "{"):
@@ -209,10 +212,7 @@ def test_short_run_instead_of_a_free_day(
 
     found = send(client, "Hab heute frei und Lust zu laufen.", "2026-11-30")["today"]["content"]
 
-    assert (
-        "2. auf Wunsch: statt des freien Tages, wenn Lust und Zeit da sind: kurzer lockerer Lauf"
-        in ai.messages[0]
-    )
+    assert "2. für „laufen“: kurzer lockerer Lauf" in ai.messages[0]
     assert found["recommendation"]["session"]["kind"] == "short"
     assert found["headline"].endswith("Heute reicht etwas Kurzes.")
     # Kürzer geht es nicht, der Tag war ohnehin frei.
@@ -270,7 +270,7 @@ def test_complaints_only_allow_something_lighter(client: TestClient, ai: FakeAi)
     found = send(client, "Mein Knie tut beim Treppensteigen weh.")["today"]["content"]
 
     assert ai.messages[0].splitlines()[-5:-1] == [
-        "Möglichkeiten:",
+        "Das geht:",
         "1. leichter: kurzer lockerer Lauf, 30–40 min",
         "2. leichter: kurzer lockerer Lauf, 20–30 min",
         "3. leichter: Ruhetag",
@@ -526,9 +526,12 @@ def test_free_day_allows_a_run_on_request() -> None:
     # Bei Beschwerden bleibt es beim Ruhetag.
     assert choices.options(free_day, "Bin erkältet, will aber laufen") == [REST]
     lines = note_ai.option_lines(free_day, [REST, *wishes])
-    assert lines[1].startswith("2. auf Wunsch: statt des freien Tages, wenn Lust und Zeit da")
-    assert lines[2].startswith("3. auf Wunsch: härter: ")
-    assert lines[3].startswith("4. auf Wunsch: langer Lauf vorgezogen: ")
+    assert [line[:12] for line in lines] == [
+        "1. geplant: ",
+        "2. für „lauf",
+        "3. für „hart",
+        "4. für „lang",
+    ]
 
 
 def test_complaint_removes_planned_and_harder() -> None:
@@ -584,8 +587,50 @@ def test_has_complaint(note: str, complaint: bool) -> None:
     ],
 )
 def test_only_an_easy_run_is_an_alternative(number: Any, text: str, expected: int | None) -> None:
-    found = [EASY_SESSION, HARD_SESSION, SHORT_SESSION, REST]
-    assert choices.alternative({"alternative": number}, found, 0, text) == expected
+    found = [REST, HARD_SESSION, SHORT_SESSION, REST]
+    assert choices.alternative({"alternative": number}, found, [], 0, text) == expected
+    # Statt eines Laufs gibt es keinen leichteren als Vorschlag.
+    planned = [EASY_SESSION, *found[1:]]
+    assert choices.alternative({"alternative": number}, planned, [], 0, text) is None
+
+
+def test_suggestion_follows_from_the_wish_if_the_ai_forgets_it() -> None:
+    found = [REST, SHORT_SESSION]
+    caution = [Caution(HARD_SESSION, "Grund")]
+    for wish in ("hart", "lang", "laufen"):
+        assert choices.alternative({"wunsch": wish}, found, [], 0, "") == 1
+    assert choices.alternative({"wunsch": "hart", "alternative": None}, found, caution, 0, "") == 2
+    assert choices.alternative({"wunsch": "lang"}, [EASY_SESSION, REST], caution, 0, "") is None
+    assert choices.alternative({"wunsch": "weniger"}, found, [], 0, "") is None
+    assert choices.alternative({"wunsch": "hart"}, found, [], 0, "Knie tut weh") is None
+
+
+def test_what_is_not_ideal_can_only_be_suggested() -> None:
+    long_day = replace(
+        recommendation(LONG_SESSION, [EASY_SESSION, REST], rule="rhythm_long"),
+        with_caution=(Caution(HARD_SESSION, "Der lange Lauf fehlt dann."),),
+        wish_limits=(Limit("short", "Grund"),),
+    )
+    found, suggested = choices.options(long_day, ""), choices.suggestions(long_day, "")
+    number = len(found) + 1
+
+    assert HARD_SESSION not in found and choices.offered(long_day, "")[-1] == HARD_SESSION
+    assert choices.alternative({"alternative": number}, found, suggested, 0, "") == number - 1
+    with pytest.raises(note_ai.UnusableAnswer):
+        note_ai.parse(answer(number), len(found), [], len(suggested))
+    # Zusätzlich als Vorschlag genannt ist klar, was gemeint ist.
+    both = json.dumps({"wahl": number, "alternative": number, "begruendung": REASON})
+    assert note_ai.parse(both, len(found), [], len(suggested)) == (0, REASON)
+    day = TUESDAY.date()
+    lines = note_ai.message_lines([], long_day, "Lieber Intervalle", day, day)
+    assert lines[-5] == "Das geht, ist aber nicht ideal:"
+    assert lines[-4].startswith(f"{number}. für „hart“: ") and lines[-4].endswith(
+        "Dagegen spricht: Der lange Lauf fehlt dann."
+    )
+    assert lines[-3:-1] == ["Das geht nicht:", "für „laufen“: Grund"]
+    # Bei Beschwerden fällt beides weg.
+    assert choices.suggestions(long_day, "Knie zwickt") == []
+    assert "Das geht nicht:" not in note_ai.message_lines([], long_day, "Knie zwickt", day, day)
 
 
 def test_stale_note_is_ignored() -> None:
@@ -618,7 +663,7 @@ def test_log_names_the_problem_but_not_the_answer(
 
 
 def test_parse_strips_the_reason() -> None:
-    sent = ["Ziel: 10 km", "1. wie geplant: lockerer Lauf, 45–55 min"]
+    sent = ["Ziel: 10 km", "1. geplant: lockerer Lauf, 45–55 min"]
 
     assert note_ai.parse(answer(1, "  Heute locker, 45–55 min.  "), 1, sent) == (
         0,
@@ -631,8 +676,8 @@ def test_note_for_tomorrow_names_weekdays() -> None:
     base = recommendation()
     tuesday, wednesday = TUESDAY.date(), TUESDAY.date() + timedelta(days=1)
 
-    today_lines = note_ai.message_lines([], base, [EASY_SESSION], "Hinweis", tuesday, tuesday)
-    tomorrow_lines = note_ai.message_lines([], base, [EASY_SESSION], "Hinweis", tuesday, wednesday)
+    today_lines = note_ai.message_lines([], base, "Hinweis", tuesday, tuesday)
+    tomorrow_lines = note_ai.message_lines([], base, "Hinweis", tuesday, wednesday)
 
     assert today_lines[-1] == "Hinweis: „Hinweis“"
     assert tomorrow_lines[-1] == (

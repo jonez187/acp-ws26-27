@@ -50,7 +50,7 @@ export type Note = {
   text: string
   /** Was die Regeln geplant hatten. */
   planned: Session
-  /** Was zur Wahl stand, chosen ist der Index der Wahl. */
+  /** Was zur Wahl oder als Vorschlag bereitstand, chosen ist der Index der Wahl. */
   options: Session[]
   chosen: number
   /** Begründung der KI. */
@@ -58,7 +58,10 @@ export type Note = {
   model: string
   /** Klingt nach Beschwerden. Dann gab es nur Leichteres zur Wahl. */
   complaint: boolean
-  /** Lockerer Lauf statt eines nicht möglichen Wunsches (US-26), null ohne. */
+  /**
+   * Vorschlag: lockerer Lauf statt eines nicht möglichen Wunsches (US-26) oder ein Wunsch, der
+   * geht, aber nicht ideal ist (US-27). null ohne.
+   */
   alternative: Session | null
   /** true: übernommen, dann ist sie die Empfehlung. false: verworfen. null: noch offen. */
   accepted: boolean | null

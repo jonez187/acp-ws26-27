@@ -18,8 +18,9 @@ DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 # Danach gilt die Begründung der Regeln.
 TIMEOUT_S = 10
-# Die Modelle denken vor der Antwort nach, auch das zählt mit.
-MAX_TOKENS = 1000
+# Die Modelle denken vor der Antwort nach, auch das zählt mit. Bei 1000 blieb für die Antwort
+# gelegentlich nichts übrig.
+MAX_TOKENS = 2000
 
 # Damit eine Anfrage nach TIMEOUT_S abgebrochen werden kann, egal wo sie hängt.
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai")

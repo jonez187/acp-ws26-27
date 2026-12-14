@@ -1240,7 +1240,7 @@ fieldset.plain,
 /* Auf dem Handy steht der Knopf in voller Breite darunter. */
 @media (max-width: 560px) {
   .suggestion {
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 12px 10px;
     padding: 14px 14px 16px;
   }
@@ -1249,6 +1249,8 @@ fieldset.plain,
   .suggestion-session strong {
     display: block;
     font-size: 1.05rem;
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 
   .suggestion-take {

@@ -11,7 +11,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.coach.rhythm import Rhythm
-from app.coach.rules import ProposalChoice, Recommendation, Session, recommend
+from app.coach.rules import Limit, ProposalChoice, Recommendation, Session, recommend
 from app.coach.training import History, Intervals, Run
 from app.coach.wording import minutes_text
 
@@ -1019,30 +1019,84 @@ def test_free_day_allows_more_on_request() -> None:
     assert kinds_on_request(friday) == ["short", "long"]
     # Montag: Die harte Einheit am Mittwoch käme zu früh danach.
     assert kinds_on_request(rhythm_advice(MO)) == ["short"]
-    # Ist sie am Donnerstag, passt am Montag auch hart.
-    assert kinds_on_request(rhythm_advice(MO, pattern=HARD_THURSDAY)) == ["short", "hard"]
 
 
-# Donnerstag nach dem harten Mittwoch, Sonntag nach dem langen Samstag.
-@pytest.mark.parametrize("day", [DO, SO])
-def test_nothing_on_request_after_a_hard_or_long_day(day: date) -> None:
+def cautions(result: Recommendation) -> list[tuple[str, str]]:
+    return [(caution.session.kind, caution.reason) for caution in result.with_caution]
+
+
+SECOND_HARD = (
+    "In den 6 Tagen davor war schon eine harte Einheit. Mit einer zweiten wäre mehr als ein "
+    "Drittel deiner Läufe hart."
+)
+
+
+def test_second_hard_run_is_only_suggested_if_more_than_a_third_would_be_hard() -> None:
+    monday = rhythm_advice(MO, pattern=HARD_THURSDAY)
+    assert kinds_on_request(monday) == ["short"]
+    assert cautions(monday) == [("hard", SECOND_HARD)]
+    # Mit dem heutigen wären es 2 von 6 Läufen, genau ein Drittel.
+    six_runs = {2: (50, False), 3: (40, True), 4: (50, False), 5: (75, False), 6: (50, False)}
+    assert kinds_on_request(rhythm_advice(MO, pattern=six_runs)) == ["short", "hard"]
+
+
+def test_hard_instead_of_long_is_only_suggested() -> None:
+    long_sunday = {1: (50, False), 3: (50, False), 6: (80, False)}
+    missing = "Der lange Lauf fehlt dann in dieser Woche."
+    assert cautions(rhythm_advice(SO, pattern=long_sunday)) == [("hard", missing)]
+    assert cautions(rhythm_advice(SA)) == [("hard", f"{missing} {SECOND_HARD}")]
+    # Für diese Ziele ist der lange Lauf wichtiger.
+    marathon = rhythm_advice(SA, goal="marathon")
+    assert marathon.session.kind == "long" and marathon.with_caution == ()
+    assert marathon.wish_limits[0].reason.startswith("Für dein Ziel Marathon")
+
+
+def test_long_run_can_still_be_moved_forward() -> None:
+    # Am freien Tag davor geht es direkt, auch als siebter Lauftag in Folge.
+    six_days = {day: (50.0, False) for day in (0, 1, 2, 3, 6)} | {5: (80.0, False)}
+    result = rhythm_advice(FR, pattern=six_days)
+    assert result.session == Session("rest") and kinds_on_request(result) == ["long"]
+    assert result.wish_limits[0] == Limit("short", "In den 6 Tagen davor warst du jeden Tag laufen.")
+    # An einem harten Tag davor fiele die harte Einheit aus.
+    hard_friday = {0: (50, False), 2: (50, False), 4: (40, True), 5: (80, False)}
+    assert [kind for kind, _ in cautions(rhythm_advice(FR, pattern=hard_friday))] == ["long"]
+
+
+HARD_THE_DAY_BEFORE = "Die letzte harte Einheit war erst einen Tag davor."
+
+
+@pytest.mark.parametrize(
+    ("day", "hard", "long"),
+    [
+        # Donnerstag nach dem harten Mittwoch, Sonntag nach dem langen Samstag.
+        (DO, HARD_THE_DAY_BEFORE, HARD_THE_DAY_BEFORE),
+        (SO, "Am Tag davor war ein langer Lauf.", "Der letzte lange Lauf ist noch keine 5 Tage her."),
+    ],
+)
+def test_only_a_short_run_after_a_hard_or_long_day(day: date, hard: str, long: str) -> None:
     result = rhythm_advice(day)
 
     assert result.rule == "rhythm_rest"
-    assert result.on_request == ()
+    assert kinds_on_request(result) == ["short"] and result.with_caution == ()
+    assert result.wish_limits == (Limit("hard", hard), Limit("long", long))
 
 
 def test_nothing_on_request_after_more_volume() -> None:
     result = rhythm_advice(FR, extra={MO - timedelta(days=7): (110, False)})
 
     assert result.rule == "rhythm_rest"
-    assert result.on_request == ()
+    assert result.on_request == () and result.with_caution == ()
+    assert len(result.wish_limits) == 3
 
 
-def test_wishes_only_on_free_or_easy_days() -> None:
+def test_reasons_on_easy_and_hard_days() -> None:
     # Dienstag ist locker, aber am Mittwoch kommt die harte Einheit.
-    assert rhythm_advice(DI).on_request == ()
-    assert rhythm_advice(MI).on_request == ()
+    tuesday, wednesday = rhythm_advice(DI), rhythm_advice(MI)
+    assert tuesday.on_request == wednesday.on_request == ()
+    assert tuesday.wish_limits[0] == Limit(
+        "hard", "Deine nächste harte Einheit steht einen Tag danach an."
+    )
+    assert [limit.kind for limit in wednesday.wish_limits] == ["long"]
 
 
 def test_no_hard_on_request_without_base_or_after_two_hard() -> None:
@@ -1080,7 +1134,7 @@ def test_no_extra_run_on_request_beyond_the_usual_days() -> None:
 
     assert result.rule == "rhythm_rest"
     assert result.on_request == ()
-    assert result.wish_limits[0].startswith("Zusätzlicher Lauf geht heute nicht:")
+    assert result.wish_limits[0].kind == "short"
 
 
 def test_easy_runs_grow_for_long_goals_and_long_runs_stay_in_proportion() -> None:
