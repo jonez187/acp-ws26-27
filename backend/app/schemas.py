@@ -280,6 +280,13 @@ class WeekDayData(BaseModel):
     runs: list[RunSummaryData]
 
 
+class PreviewDayData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    session: SessionData
+
+
 class TodayContent(BaseModel):
     """Inhalt der Seite "Heute", siehe app/coach/today.py."""
 
@@ -301,6 +308,9 @@ class TodayContent(BaseModel):
     feedback: FeedbackData | None
     used_runs: list[RunSummaryData]
     week: list[WeekDayData]
+    # Voraussichtliche Einheiten nach dem Tag der Empfehlung bis Sonntag (US-28). Leer ohne
+    # Rhythmus und bei zu wenig Daten.
+    preview: list[PreviewDayData]
     last_run: RunSummaryData
     # Die Läufe aus used_runs und last_run mit Namen und Streckenform.
     activities: list[ActivityData]

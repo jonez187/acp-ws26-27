@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from app.coach.choices import Note, is_still_valid
+from app.coach.preview import PreviewDay, week_preview
 from app.coach.rules import ProposalChoice, Reaction, Recommendation, SessionKind, recommend
 from app.coach.training import History, Intervals, RunKind, StoredRun, classify_runs
 from app.coach.wording import runs_text
@@ -49,6 +50,8 @@ class Today:
     used_runs: list[RunSummary]
     # Montag bis Sonntag der laufenden Woche.
     week: list[WeekDay]
+    # Voraussichtliche Einheiten nach dem Tag der Empfehlung bis Sonntag (US-28).
+    preview: list[PreviewDay]
     last_run: RunSummary
 
 
@@ -120,6 +123,7 @@ def build_today(
         note=note,
         used_runs=[run for run in summaries if run.id in used_ids],
         week=week,
+        preview=week_preview(goal, history, recommendation, days[-1], decided),
         last_run=summaries[-1],
     )
 

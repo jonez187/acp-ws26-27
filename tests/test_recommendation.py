@@ -11,7 +11,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.coach.rhythm import Rhythm
-from app.coach.rules import Limit, ProposalChoice, Recommendation, Session, recommend
+from app.coach.rules import REST, Limit, ProposalChoice, Recommendation, Session, recommend
 from app.coach.training import History, Intervals, Run
 from app.coach.wording import minutes_text
 
@@ -145,23 +145,23 @@ def test_running_days_come_before_day_after_hard() -> None:
 FREE: list[RunSpec] = [(27, 45), (26, 45), (24, 45), (22, 45)]
 
 
-def test_easy_day_after_hard_run() -> None:
+def test_rest_day_after_hard_run() -> None:
+    """Nach einem harten Tag erst einmal Pause, ein kurzer Lauf geht auf Wunsch."""
     result = advise([*FREE, (9, 45), (5, 70), (1, 45, True)])
 
     assert result.rule == "day_after_hard_or_long"
-    assert result.session == Session("short", (25, 35))
-    assert kinds(result) == ["rest"]
-    assert result.facts == [
-        "Gestern: 45 min, hart",
-        "Deine übliche Dauer in den letzten vier Wochen: 45 min",
-    ]
+    assert result.session == REST
+    assert kinds(result) == []
+    assert result.on_request[0] == Session("short", (25, 35))
+    assert result.facts == ["Gestern: 45 min, hart", "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."]
     assert [run.is_hard for run in result.used_runs] == [True]
 
 
-def test_easy_day_after_long_run() -> None:
+def test_rest_day_after_long_run() -> None:
     result = advise([*FREE, (9, 45), (5, 45), (1, 87)])
 
     assert result.rule == "day_after_hard_or_long"
+    assert result.session == REST
     assert result.facts[0] == "Gestern: 1:27 h, lang"
 
 

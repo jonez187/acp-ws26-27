@@ -40,6 +40,8 @@ def run(days_ago: int, minutes: float = 45, hour: int = 8, is_hard: bool = False
     return FakeRun(start, minutes * 60, id=days_ago * 100 + hour, effort=effort)
 
 
+VOLUME = ((28, 60), (28, 1), (27, 1), (26, 1), (16, 60), (11, 100), (5, 65.5), (3, 65.5))
+
 # Eine Woche mit vier Lauftagen, damit später nicht schon die Lauftage erreicht sind.
 OLDER_DAYS = (23, 24, 26, 27)
 OLDER = [run(days) for days in OLDER_DAYS]
@@ -67,7 +69,7 @@ def test_after_todays_run_the_recommendation_is_for_tomorrow() -> None:
     assert (today.today, today.day) == (TODAY, TODAY + timedelta(days=1))
     assert today.recommendation.rule == "day_after_hard_or_long"
     assert today.recommendation.facts[0] == "Heute: 45 min, hart"
-    assert today.headline == "Diese Woche ein Lauf. Morgen reicht etwas Kurzes."
+    assert today.headline == "Diese Woche ein Lauf. Morgen ist Pause dran."
 
 
 def test_runs_in_the_future_are_ignored() -> None:
@@ -115,8 +117,9 @@ def test_week_from_monday_to_sunday() -> None:
             "Diese Woche zwei Läufe. Heute ist Pause dran.",
         ),
         (
-            [*OLDER, run(1, is_hard=True), run(5, 70), run(9)],
-            "Diese Woche ein Lauf. Heute reicht etwas Kurzes.",
+            # Deutlich mehr gelaufen als in den Wochen davor.
+            [run(day, minutes, 9 if minutes == 1 else 8) for day, minutes in VOLUME],
+            "Diese Woche noch kein Lauf. Heute reicht etwas Kurzes.",
         ),
         (
             [*OLDER, run(2), run(5), run(9, 70)],
@@ -130,6 +133,44 @@ def test_week_from_monday_to_sunday() -> None:
 )
 def test_headline(runs: list[FakeRun], headline: str) -> None:
     assert build(*runs).headline == headline
+
+
+# Fünf Wochen: Dienstag locker, Donnerstag hart, Samstag lang, Sonntag locker.
+RHYTHM = [
+    run(days + 7 * week, minutes, is_hard=minutes == 50)
+    for week in range(5)
+    for days, minutes in ((1, 45), (3, 40), (4, 90), (6, 50))
+]
+
+
+def test_preview_matches_the_later_recommendations() -> None:
+    """Läuft man wie angenommen, stimmt die Empfehlung jeden Tag mit der Vorschau überein."""
+    today = build(*RHYTHM)
+    assert [(entry.day.day, entry.session.kind) for entry in today.preview] == [
+        (3, "hard"),
+        (4, "rest"),
+        (5, "long"),
+        (6, "rest"),
+    ]
+    runs, session = list(RHYTHM), today.recommendation.session
+    for expected in today.preview:
+        if session.kind != "rest":
+            low, high = session.minutes or (0, 0)
+            ran = run(-(expected.day - TODAY).days + 1, (low + high) / 2, 8, session.kind == "hard")
+            runs.append(ran)
+        morning = datetime.combine(expected.day, datetime.min.time(), timezone.utc)
+        session = build(*runs, now=morning).recommendation.session
+        assert session == expected.session
+
+
+def test_preview_without_rhythm_and_if_unwell() -> None:
+    # Ohne Rhythmus gibt es eine Vorschau, bei zu wenig Daten nicht.
+    assert build(run(1), run(3), run(5)).preview
+    assert build(run(1), run(3)).recommendation.rule == "too_little_data"
+    assert build(run(1), run(3)).preview == []
+    # Heute Ruhetag, die Tage danach wie sonst.
+    unwell = build_today(GOAL, 200, RHYTHM, NOW, timezone.utc, reactions={TODAY: "unwell"})
+    assert unwell and unwell.preview == build(*RHYTHM).preview
 
 
 def test_used_runs_and_last_run_are_summarized() -> None:
@@ -193,25 +234,20 @@ def test_complete_answer(client: TestClient) -> None:
 
     assert answer["missing"] is None
     assert (content["today"], content["day"]) == ("2026-12-02", "2026-12-02")
-    assert content["headline"] == "Diese Woche ein Lauf. Heute reicht etwas Kurzes."
+    assert content["headline"] == "Diese Woche ein Lauf. Heute ist Pause dran."
     assert content["recommendation"] == {
         "rule": "day_after_hard_or_long",
         "rule_text": "am Tag davor hart oder lang gelaufen",
         "is_general": False,
         "session": {
-            "kind": "short",
-            "minutes": [25, 35],
+            "kind": "rest",
+            "minutes": None,
             "intervals": None,
             "focus": None,
             "stage": None,
         },
-        "alternatives": [
-            {"kind": "rest", "minutes": None, "intervals": None, "focus": None, "stage": None}
-        ],
-        "facts": [
-            "Gestern: 45 min, hart",
-            "Deine übliche Dauer in den letzten vier Wochen: 45 min",
-        ],
+        "alternatives": [],
+        "facts": ["Gestern: 45 min, hart", "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."],
     }
     assert [item["kind"] for item in content["used_runs"]] == ["hard"]
     assert content["last_run"]["kind"] == "hard"

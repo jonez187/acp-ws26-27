@@ -88,14 +88,17 @@ def test_less_time_means_a_short_easy_run(day: date, planned: str) -> None:
 
 
 def test_less_time_after_a_short_run_was_planned() -> None:
-    days = (27, 26, 24, 23, 9, 5)
-    runs = [Run(index, DAY - timedelta(days=day), 1, 45, False) for index, day in enumerate(days)]
-    runs.append(Run(9, DAY - timedelta(days=1), 1, 45, True))
+    # Deutlich mehr gelaufen als in den Wochen davor, deshalb ist ein kurzer Lauf geplant.
+    days = ((28, 60), (28, 1), (27, 1), (26, 1), (16, 60), (11, 100), (5, 65.5), (3, 65.5))
+    runs = [
+        Run(index, DAY - timedelta(days=day), 1, minutes, False)
+        for index, (day, minutes) in enumerate(days)
+    ]
 
-    assert recommend("10k", History(DAY, runs), True).rule == "day_after_hard_or_long"
+    assert recommend("10k", History(DAY, runs), True).rule == "volume_increased"
     result = recommend("10k", History(DAY, runs), True, reaction="less_time")
 
-    assert result.facts[1] == "Geplant war: kurz und locker, 25–35 min"
+    assert result.facts[1] == "Geplant war: kurz und locker, 20–25 min"
 
 
 def test_less_time_tomorrow() -> None:
