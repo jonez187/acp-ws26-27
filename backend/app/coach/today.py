@@ -6,7 +6,14 @@ from datetime import date, datetime, timedelta, tzinfo
 
 from app.coach.choices import Note, is_still_valid
 from app.coach.preview import PreviewDay, week_preview
-from app.coach.rules import ProposalChoice, Reaction, Recommendation, SessionKind, recommend
+from app.coach.rules import (
+    ProposalChoice,
+    Reaction,
+    Recommendation,
+    SessionKind,
+    for_wish,
+    recommend,
+)
 from app.coach.training import History, Intervals, RunKind, StoredRun, classify_runs
 from app.coach.wording import runs_text
 
@@ -103,11 +110,7 @@ def build_today(
             # Die KI hat das Angebot der Regeln gewählt. Begründet wird es wie angenommen.
             recommendation = recommend(goal, history, is_today, "accept", reaction, decided)
         elif note.session != recommendation.session:
-            recommendation = replace(
-                recommendation,
-                session=note.session,
-                alternatives=[s for s in recommendation.alternatives if s != note.session],
-            )
+            recommendation = for_wish(recommendation, history, note.session)
         # Entschieden ist mit dem Hinweis, ein offener Vorschlag stünde nur im Weg.
         recommendation = replace(recommendation, proposal=None)
     used_ids = {run.id for run in recommendation.used_runs}

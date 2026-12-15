@@ -11,7 +11,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.coach.rhythm import Rhythm
-from app.coach.rules import REST, Limit, ProposalChoice, Recommendation, Session, recommend
+from app.coach.rules import REST, Limit, Move, ProposalChoice, Recommendation, Session, recommend
 from app.coach.training import History, Intervals, Run
 from app.coach.wording import minutes_text
 
@@ -506,16 +506,16 @@ def test_a_whole_week_in_the_own_rhythm(day: date, rule: str, session: Session) 
 
 def test_facts_of_the_rhythm() -> None:
     assert rhythm_advice(MI).facts == [
-        "Mittwochs meist hart: 28.10., 04.11., 11.11., 18.11., 25.11.",
+        "Mittwochs meist hart: 04.11., 11.11., 18.11., 25.11.",
         "Diesmal Schwelle",
         "Zuletzt VO2max: 4 × 4 min, Mittwoch, 25.11.",
     ]
     assert rhythm_advice(SA).facts == [
-        "Samstags meist lang: 31.10., 07.11., 14.11., 21.11., 28.11.",
+        "Samstags meist lang: 07.11., 14.11., 21.11., 28.11.",
         "Deine letzten langen Läufe: 1:15 h, 1:15 h, 1:15 h",
     ]
     assert rhythm_advice(DI).facts == [
-        "Dienstags meist locker: 27.10., 03.11., 10.11., 17.11., 24.11.",
+        "Dienstags meist locker: 03.11., 10.11., 17.11., 24.11.",
         "Deine übliche Dauer in den letzten vier Wochen: 55 min",
     ]
     assert rhythm_advice(DO).facts == [
@@ -525,7 +525,8 @@ def test_facts_of_the_rhythm() -> None:
 
 
 def test_runs_behind_the_rhythm_are_named() -> None:
-    assert [run.day.weekday() for run in rhythm_advice(MI).used_runs] == [2] * 5
+    # Nur die letzten vier, sonst wird die Liste zu lang.
+    assert [run.day.weekday() for run in rhythm_advice(MI).used_runs] == [2] * 4
     assert len(rhythm_advice(DO).used_runs) == 3
 
 
@@ -1017,8 +1018,11 @@ def test_free_day_allows_more_on_request() -> None:
     assert (friday.rule, friday.session) == ("rhythm_rest", Session("rest"))
     assert friday.on_request[0] == Session("short", (35, 40))
     assert kinds_on_request(friday) == ["short", "long"]
-    # Montag: Die harte Einheit am Mittwoch käme zu früh danach.
-    assert kinds_on_request(rhythm_advice(MO)) == ["short"]
+    assert friday.moves == (Move("long", SA),)
+    # Montag: Die harte Einheit vom Mittwoch lässt sich vorziehen.
+    monday = rhythm_advice(MO)
+    assert kinds_on_request(monday) == ["short", "hard"]
+    assert monday.moves == (Move("hard", MO + timedelta(days=2)),)
 
 
 def cautions(result: Recommendation) -> list[tuple[str, str]]:
@@ -1089,14 +1093,17 @@ def test_nothing_on_request_after_more_volume() -> None:
     assert len(result.wish_limits) == 3
 
 
-def test_reasons_on_easy_and_hard_days() -> None:
-    # Dienstag ist locker, aber am Mittwoch kommt die harte Einheit.
+def test_hard_run_can_be_moved_forward() -> None:
+    """Hart auf Wunsch kurz vor dem harten Tag zieht ihn vor. Dort ist dann Pause oder locker."""
     tuesday, wednesday = rhythm_advice(DI), rhythm_advice(MI)
-    assert tuesday.on_request == wednesday.on_request == ()
-    assert tuesday.wish_limits[0] == Limit(
-        "hard", "Deine nächste harte Einheit steht einen Tag danach an."
-    )
+    assert kinds_on_request(tuesday) == ["hard"]
+    assert tuesday.moves == (Move("hard", MI),)
     assert [limit.kind for limit in wednesday.wish_limits] == ["long"]
+    # Einen Tag vorgezogen: am harten Tag Pause. Zwei Tage: dort locker.
+    after_one = rhythm_advice(MI, extra={DI: (40, True)})
+    assert (after_one.rule, after_one.session) == ("day_after_hard_or_long", REST)
+    after_two = rhythm_advice(MI, extra={DI - timedelta(days=1): (40, True)})
+    assert (after_two.rule, after_two.session.kind) == ("moved_forward", "easy")
 
 
 def test_no_hard_on_request_without_base_or_after_two_hard() -> None:

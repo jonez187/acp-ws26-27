@@ -4,7 +4,7 @@ import json
 import logging
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, text
 from activity_files import make_fit
 from app.coach import choices, note_ai
 from app.coach.choices import Note
-from app.coach.rules import REST, Caution, Limit, Proposal, Recommendation, Session
+from app.coach.rules import REST, Caution, Limit, Move, Proposal, Recommendation, Session
 from app.coach.training import Intervals
 from app.main import create_app
 from app.clock import get_now
@@ -151,8 +151,12 @@ def test_ai_chooses_from_what_the_rules_allow(client: TestClient, ai: FakeAi) ->
         "alternative": None,
         "accepted": None,
     }
-    # Die Begründung der Regeln bleibt.
-    assert found["recommendation"]["facts"] == before["recommendation"]["facts"]
+    # "Warum gerade das?" begründet den Hinweis und nennt, was geplant war.
+    assert found["recommendation"]["rule_text"] == "auf deinen Hinweis an den Coach geändert"
+    assert found["recommendation"]["facts"] == [
+        f"Geplant war: locker, 45–55 min ({before['recommendation']['rule_text']})"
+    ]
+    assert found["used_runs"] == []
     assert content(client) == found
 
 
@@ -603,6 +607,17 @@ def test_suggestion_follows_from_the_wish_if_the_ai_forgets_it() -> None:
     assert choices.alternative({"wunsch": "lang"}, [EASY_SESSION, REST], caution, 0, "") is None
     assert choices.alternative({"wunsch": "weniger"}, found, [], 0, "") is None
     assert choices.alternative({"wunsch": "hart"}, found, [], 0, "Knie tut weh") is None
+
+
+def test_ai_learns_which_day_a_moved_session_is_missing() -> None:
+    wednesday = date(2026, 12, 2)
+    tuesday = replace(
+        recommendation(on_request=(HARD_SESSION,)), moves=(Move("hard", wednesday),)
+    )
+    line = note_ai.option_lines(tuesday, [EASY_SESSION, HARD_SESSION])[1]
+    assert line.endswith(
+        "Passt, damit ziehst du die harte Einheit vom Mittwoch vor. Dort fällt sie dann aus."
+    )
 
 
 def test_what_is_not_ideal_can_only_be_suggested() -> None:
