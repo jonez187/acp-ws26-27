@@ -92,6 +92,12 @@ export type WeekDay = {
   runs: RunSummary[]
 }
 
+/** Voraussichtliche Einheit an einem Tag nach der Empfehlung. */
+export type PreviewDay = {
+  day: string
+  session: Session
+}
+
 export type TodayContent = {
   today: string
   /** Tag der Empfehlung: heute, nach einem heutigen Lauf morgen. */
@@ -111,6 +117,11 @@ export type TodayContent = {
   used_runs: RunSummary[]
   /** Montag bis Sonntag der laufenden Woche. */
   week: WeekDay[]
+  /**
+   * Voraussichtliche Einheiten nach dem Tag der Empfehlung bis Sonntag. Leer ohne Rhythmus
+   * und bei zu wenig Daten.
+   */
+  preview: PreviewDay[]
   last_run: RunSummary
   /** Die Läufe aus used_runs und last_run mit Namen und Streckenform. */
   activities: Activity[]

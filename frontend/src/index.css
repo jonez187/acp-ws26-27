@@ -1606,6 +1606,83 @@ fieldset.plain,
   border: 2px dashed var(--kind);
 }
 
+/* Voraussichtlich (US-28): kleiner und nur blass gefüllt, ohne Rand wie bei der Empfehlung. */
+.pill.expected {
+  width: 22px;
+  height: 22px;
+  margin: 3px 0;
+  border: none;
+  background: color-mix(in srgb, var(--kind) 55%, transparent);
+}
+
+.week-value.expected {
+  color: var(--muted);
+}
+
+/* Details zu gelaufenen und voraussichtlichen Tagen: beim Drüberfahren, mit der Tastatur und
+   nach dem Antippen. */
+.has-details {
+  position: relative;
+}
+
+.day-details {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Ein Rahmen statt Hintergrund, der gehört zu heute. */
+.has-details:hover,
+.has-details.open {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.has-details .chart-tooltip {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
+.has-details:hover .chart-tooltip,
+.has-details.open .chart-tooltip,
+.has-details:has(.day-details:focus-visible) .chart-tooltip {
+  display: flex;
+}
+
+/* Nie zwei offen: Wer über einen anderen Tag fährt, sieht nur dessen Details. */
+.week-strip:hover .has-details.open:not(:hover) .chart-tooltip {
+  display: none;
+}
+
+/* Am Rand zeigen die Details nach innen, damit sie nicht abgeschnitten werden. */
+.week-strip li:nth-child(-n + 2) .chart-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.week-strip li:nth-last-child(-n + 2) .chart-tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.week-expected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.week-expected .pill {
+  --kind: var(--muted);
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
 .week-value {
   display: flex;
   flex-direction: column;

@@ -236,6 +236,11 @@ def recommend(
         recommendation = replace(recommendation, proposal=proposal)
     recommendation = _with_growth(situation, recommendation)
     recommendation = _with_wishes(situation, recommendation)
+    if recommendation.rule == "day_after_hard_or_long" and recommendation.session == REST:
+        short = any(session.kind == "short" for session in recommendation.on_request)
+        if short:
+            fact = "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."
+            recommendation = replace(recommendation, facts=[*recommendation.facts, fact])
     if reaction == "less_time" and recommendation.session.kind != "rest":
         return _less_time(recommendation, situation.is_today)
     return recommendation
@@ -628,18 +633,17 @@ def _day_after_hard_or_long(situation: Situation) -> Recommendation | None:
     if situation.habit == "long" and situation.rhythm.after(-1) == "hard" and not was_long:
         return None
     day_before = "Gestern" if situation.is_today else "Heute"
+    facts = [
+        f"{day_before}: {minutes_text(run.minutes)}, {'hart' if run.is_hard else 'lang'}"
+        for run in runs
+    ]
+    # Erst einmal Pause, ein kurzer Lauf geht auf Wunsch (_with_wishes).
     return Recommendation(
         rule="day_after_hard_or_long",
         rule_text="am Tag davor hart oder lang gelaufen",
-        session=_short_session(history),
-        alternatives=[REST],
-        facts=[
-            *(
-                f"{day_before}: {minutes_text(run.minutes)}, {'hart' if run.is_hard else 'lang'}"
-                for run in runs
-            ),
-            _usual_fact(history),
-        ],
+        session=REST,
+        alternatives=[],
+        facts=facts,
         used_runs=runs,
     )
 

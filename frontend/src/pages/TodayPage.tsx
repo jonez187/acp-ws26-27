@@ -96,6 +96,7 @@ function Content(props: ContentProps) {
           today={content.today}
           day={content.day}
           session={recommendation.session.kind}
+          preview={content.preview}
         />
       </section>
 
