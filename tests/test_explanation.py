@@ -313,6 +313,8 @@ def test_session_text(session: Session, text: str) -> None:
 
 def test_numbers() -> None:
     assert numbers("3 × 8 min, 02.12., 1:45 h, VO2max, 2,5 min") == {3, 8, 2, 12, 1, 45, 5}
+    # Aus einem Hinweis wie "8x600m" zählen beide.
+    assert numbers("8x600m") == {8, 600}
 
 
 @pytest.mark.parametrize(

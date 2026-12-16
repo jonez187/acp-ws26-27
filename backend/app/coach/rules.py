@@ -13,7 +13,7 @@ from statistics import median_low
 from typing import Literal, cast
 
 from app.coach.rhythm import DemandingKind, Habit, Rhythm
-from app.coach.workouts import Focus, Workout, next_workout
+from app.coach.workouts import FOCUS_NAMES, Focus, Workout, next_workout, other_focus
 from app.coach.training import (
     LOOKBACK_DAYS,
     LOOKBACK_WEEKS,
@@ -195,6 +195,8 @@ class Recommendation:
     wish_limits: tuple[Limit, ...] = ()
     # Welcher Wunsch eine Einheit vorzieht, und von welchem Tag.
     moves: tuple[Move, ...] = ()
+    # Welche Art Intervalle im Wechsel als Nächstes dran ist. Auf Wunsch geht auch die andere.
+    due_focus: Focus | None = None
 
 
 @dataclass(frozen=True)
@@ -309,6 +311,13 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
     limits: list[Limit] = []
     moves: list[Move] = []
 
+    # Ist schon eine harte Einheit geplant oder angeboten, geht auch die andere Art (US-29).
+    planned_hard = next(
+        (s for s in (recommendation.session, proposal and proposal.session) if s and s.kind == "hard"),
+        None,
+    )
+    if planned_hard and planned_hard.focus and not blocked:
+        wishes.append(_hard_session(next_workout(history, other_focus(planned_hard.focus))))
     if planned == "rest":
         if extra_blocked:
             limits.append(Limit("short", extra_blocked))
@@ -316,14 +325,16 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
             wishes.append(_short_session(history))
     if "hard" not in covered:
         problem = extra_blocked or _hard_wish_problem(situation, planned)
-        session = _hard_session(next_workout(history))
+        # Die Art im Wechsel zuerst, dann die andere.
+        due = next_workout(history)
+        sessions = [_hard_session(due), _hard_session(next_workout(history, other_focus(due.focus)))]
         moved = _moved_day(situation, "hard")
         if problem:
             limits.append(Limit("hard", problem))
         elif concern := _hard_wish_concern(history, planned, moved is not None):
-            cautions.append(Caution(session, concern))
+            cautions.extend(Caution(session, concern) for session in sessions)
         else:
-            wishes.append(session)
+            wishes.extend(sessions)
         if not problem and moved:
             moves.append(Move("hard", moved))
     if "long" not in covered:
@@ -343,6 +354,7 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
         with_caution=tuple(cautions),
         wish_limits=tuple(limits),
         moves=tuple(moves),
+        due_focus=next_workout(history).due,
     )
 
 
@@ -1130,6 +1142,10 @@ def for_wish(recommendation: Recommendation, history: History, session: Session)
         facts.append(f"Dagegen spricht: {caution.reason}")
     used_runs: list[Run] = []
     if session.kind == "hard":
+        due = recommendation.due_focus
+        if session.focus and due and session.focus != due:
+            wished, planned_focus = FOCUS_NAMES[session.focus], FOCUS_NAMES[due]
+            facts.append(f"{wished} auf Wunsch, im Wechsel wäre {planned_focus} dran")
         facts.append(_last_hard_fact(history))
         used_runs = [history.last_hard] if history.last_hard else []
     elif session.kind == "long":

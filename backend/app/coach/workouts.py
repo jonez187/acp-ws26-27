@@ -3,7 +3,8 @@
 Schwelle und VO2max wechseln sich ab, begonnen wird mit Schwelle. Jede Art hat drei
 Stufen. Eine Stufe höher geht es, wenn die vorige Einheit dieser Art gelaufen wurde,
 eine zurück nach mehr als zwei Wochen ohne harte Einheit. Eigene Intervalle auf der
-höchsten Stufe bleiben, wie sie sind.
+höchsten Stufe bleiben, wie sie sind. Auf Wunsch geht auch die andere Art, auf ihrer eigenen
+Stufe (US-29).
 """
 
 from dataclasses import dataclass
@@ -38,6 +39,8 @@ class Workout:
     intervals: Intervals
     # Zwei Begründungen ohne Namen und Orte.
     facts: list[str]
+    # Die Art, die im Wechsel als Nächstes dran ist. Weicht focus davon ab, ist es ein Wunsch.
+    due: Focus
 
     @property
     def total_minutes(self) -> float:
@@ -66,18 +69,25 @@ def intervals_text(intervals: Intervals) -> str:
     return f"{intervals.count} × {span}"
 
 
-def next_workout(history: History) -> Workout:
+def other_focus(focus: Focus) -> Focus:
+    return "vo2max" if focus == "threshold" else "threshold"
+
+
+def next_workout(history: History, wished: Focus | None = None) -> Workout:
+    """Die nächste harte Einheit. wished: eine Art auf Wunsch, sonst die im Wechsel."""
     hard = [run for run in history.between(1, MEMORY_DAYS) if run.is_hard]
     known = [run for run in hard if run.intervals]
     if not known:
-        focus: Focus = "threshold"
+        due: Focus = "threshold"
+        focus = wished or due
         stage, facts = 1, ["Noch keine Intervalle erkannt, daher der Einstieg"]
         same_last: Run | None = None
     else:
         last = known[-1]
         assert last.intervals
         last_focus = focus_of(last.intervals)
-        focus = "vo2max" if last_focus == "threshold" else "threshold"
+        due = other_focus(last_focus)
+        focus = wished or due
         same = [run for run in known if run.intervals and focus_of(run.intervals) == focus]
         same_last = same[-1] if same else None
         if same_last and same_last.intervals:
@@ -106,4 +116,6 @@ def next_workout(history: History) -> Workout:
         if total_minutes(own) <= MAX_MINUTES:
             intervals = own
     level = f"Diesmal {FOCUS_NAMES[focus]}"
-    return Workout(focus, stage, intervals, [level, *facts])
+    if focus != due:
+        level += f" auf Wunsch, im Wechsel wäre {FOCUS_NAMES[due]} dran"
+    return Workout(focus, stage, intervals, [level, *facts], due)

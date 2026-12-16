@@ -20,11 +20,11 @@ V1, V2, V3 = STAGES["vo2max"]
 HardSpec = tuple[int, Intervals | None]
 
 
-def plan(*hard: HardSpec, easy_days: tuple[int, ...] = (1, 3, 5)):
+def plan(*hard: HardSpec, easy_days: tuple[int, ...] = (1, 3, 5), wished=None):
     """Harte Läufe als (Tage vorher, Intervalle), dazu ein paar lockere."""
     runs = [Run(index, DAY - timedelta(days=days), 1, 40, True, intervals) for index, (days, intervals) in enumerate(hard)]
     runs += [Run(100 + days, DAY - timedelta(days=days), 1, 50, False) for days in easy_days]
-    return next_workout(History(DAY, sorted(runs, key=lambda run: run.day)))
+    return next_workout(History(DAY, sorted(runs, key=lambda run: run.day)), wished)
 
 
 def test_stages() -> None:
@@ -109,6 +109,17 @@ def test_other_focus_starts_on_the_stage_of_the_last_one() -> None:
         "Diesmal Schwelle",
         "Zuletzt VO2max: 4 × 4 min, Mittwoch, 25.11.",
     ]
+
+
+def test_wished_focus_on_its_own_stage() -> None:
+    """Auf Wunsch die andere Art (US-29): eigene Stufe, und sie steigt höchstens eine."""
+    wished = plan((14, V1), (7, T2), wished="vo2max")
+    assert (wished.focus, wished.stage, wished.due) == ("vo2max", 2, "vo2max")
+    again = plan((14, T1), (7, V1), wished="vo2max")
+    assert (again.focus, again.stage, again.due) == ("vo2max", 2, "threshold")
+    assert again.facts[0] == "Diesmal VO2max auf Wunsch, im Wechsel wäre Schwelle dran"
+    # Danach geht der Wechsel von der zuletzt gelaufenen Art weiter.
+    assert plan((14, T1), (7, V1), (3, V2)).focus == "threshold"
 
 
 def test_own_intervals_on_the_highest_stage_are_kept() -> None:
