@@ -1,0 +1,7 @@
+# Daten und Datenschutz
+
+**Lokal:** Alles liegt in einer SQLite-Datei auf dem eigenen Rechner (`backend/data/`, nicht im Repo): Profil, Läufe mit Messpunkten (auch GPS und Puls), Rückmeldungen, Texte der KI und Einstellungen. Die Datei ist nicht verschlüsselt. Importierte Originaldateien werden nicht aufbewahrt. Im Profil lassen sich alle Daten löschen.
+
+**KI:** Sie bekommt nur eine Zusammenfassung als Text: Ziel, Empfehlung mit Begründung und den Umfang der Woche. Ein Hinweis an den Coach geht im Wortlaut mit, aber erst nach Einwilligung, und wird nur für seinen Tag gespeichert. Dateien, Messpunkte, Orte und Namen von Läufen gehen nie an die KI. Im Profil lässt sie sich ausschalten. Genaue Liste: [KI im Coach](../../../wiki/KI-im-Coach).
+
+**Garmin:** Der persönliche Schlüssel wird verschlüsselt in der Datenbank gespeichert und nie wieder angezeigt. Der Schlüssel zum Entschlüsseln liegt getrennt davon in `secret.key` neben der Datenbank oder in `RUNNING_COACH_SECRET`. „Trennen“ löscht den Garmin-Schlüssel, die Läufe bleiben.
