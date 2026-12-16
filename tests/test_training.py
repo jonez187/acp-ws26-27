@@ -2,13 +2,21 @@
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from app.activity_import.details import ActivityDetails, Lap, SamplePoint
 from app.activity_import.effort import effort_from_details
-from app.coach.training import History, Intervals, Run, classify_runs, measured_max_hr
+from app.coach.training import (
+    History,
+    Intervals,
+    Run,
+    as_sessions,
+    classify_runs,
+    measured_max_hr,
+)
 
 START = datetime(2026, 11, 2, 8, 0, tzinfo=timezone.utc)
 DAY = date(2026, 12, 1)
@@ -472,3 +480,33 @@ def test_last_hard_run() -> None:
 
     history = Builder().add(20, 40, True).add(9, 40, True).add(3, 40).history
     assert history.last_hard and history.last_hard.day == DAY - timedelta(days=9)
+
+
+def test_warm_up_and_cool_down_do_not_lower_the_usual_duration() -> None:
+    """Ein- und Auslaufen getrennt aufgezeichnet, bei jeder harten Einheit (US-32)."""
+    runs: list[Run] = []
+    stored: list[SimpleNamespace] = []
+
+    def add(start: datetime, minutes: float, hard: bool) -> None:
+        number = len(runs) + 1
+        runs.append(Run(number, start.date(), minutes * 150, minutes, hard))
+        stored.append(SimpleNamespace(id=number, start_time=start, elapsed_time_s=minutes * 60))
+
+    for week in range(4, 0, -1):
+        monday = datetime(2026, 12, 7, 8, tzinfo=timezone.utc) - timedelta(days=7 * week)
+        add(monday, 50, False)
+        wednesday = monday + timedelta(days=2)
+        add(wednesday, 15, False)
+        add(wednesday + timedelta(minutes=20), 25, True)
+        add(wednesday + timedelta(minutes=50), 10, False)
+        # Am Abend ein eigener Lauf.
+        add(wednesday + timedelta(hours=10), 50, False)
+        add(monday + timedelta(days=4), 50, False)
+
+    sessions = as_sessions(runs, stored)
+
+    assert [(run.minutes, run.parts) for run in sessions if run.is_hard] == [(50, 3)] * 4
+    assert len(sessions) == len(runs) - 8
+    # Jeder Lauf für sich drückt die übliche Dauer.
+    assert History(date(2026, 12, 7), runs).usual_minutes < 35
+    assert History(date(2026, 12, 7), sessions).usual_minutes == 50

@@ -65,6 +65,33 @@ export function groupByWeek(runs: Activity[], now: Date): ActivityWeek[] {
   return [...weeks.values()]
 }
 
+/**
+ * Die Aufzeichnungen jeder Einheit zusammen, etwa mit getrenntem Ein- und Auslaufen (US-32).
+ * Die Einheiten bleiben in ihrer Reihenfolge, in einer Einheit steht die älteste zuerst.
+ */
+export function groupSessions<T>(items: T[], activityOf: (item: T) => Activity): T[][] {
+  const groups: T[][] = []
+  const bySession = new Map<number, T[]>()
+  for (const item of items) {
+    const id = activityOf(item).session_id
+    const group = id == null ? undefined : bySession.get(id)
+    if (group) {
+      group.push(item)
+      continue
+    }
+    const created = [item]
+    if (id != null) bySession.set(id, created)
+    groups.push(created)
+  }
+  const start = (item: T) => activityOf(item).start_time
+  return groups.map((group) => group.sort((a, b) => start(a).localeCompare(start(b))))
+}
+
+/** Die wichtigste Aufzeichnung einer Einheit, sie steht für die ganze. */
+export function mainOf<T>(group: T[], activityOf: (item: T) => Activity): T {
+  return group.find((item) => activityOf(item).id === activityOf(item).session_id) ?? group[0]
+}
+
 /** Name für Läufe, die keinen haben. */
 export function nameByTimeOfDay(startTime: string): string {
   const hour = new Date(startTime).getHours()

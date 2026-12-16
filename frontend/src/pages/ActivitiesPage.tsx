@@ -9,9 +9,10 @@ import {
 } from '../activityList'
 import { fetchActivities, type Activity } from '../api/activities'
 import ActivityItem from '../components/ActivityItem'
+import SessionItem from '../components/SessionItem'
 import { formatDistance, formatHours, formatLongDate } from '../format'
 import { hrefFor } from '../routing'
-import { groupByWeek, type ActivityWeek } from '../weeks'
+import { groupByWeek, groupSessions, mainOf, type ActivityWeek } from '../weeks'
 import Skeleton from '../components/Skeleton'
 import Notice from '../components/Notice'
 import TrackMark from '../components/TrackMark'
@@ -25,13 +26,27 @@ type LoadState =
   // now: Zeitpunkt des Ladens, danach richtet sich "Diese Woche".
   | { kind: 'ready'; runs: Activity[]; now: Date }
 
+// Ein- und Auslaufen gehören zur Einheit und zählen nicht als eigene Läufe (US-32).
+const sessionsOf = (runs: Activity[]) => groupSessions(runs, (run) => run)
+
 function firstWeeks(weeks: ActivityWeek[]): ActivityWeek[] {
   let runs = 0
   return weeks.filter((week) => {
     const isVisible = runs < INITIAL_RUNS
-    runs += week.runs.length
+    runs += sessionsOf(week.runs).length
     return isVisible
   })
+}
+
+/** Passt eine Aufzeichnung einer Einheit, erscheint die ganze Einheit. */
+function findRuns(runs: Activity[], search: string): Activity[] {
+  const matches = new Set(runs.filter((run) => matchesQuery(run, search)).map((run) => run.id))
+  const sessions = new Set(
+    runs.filter((run) => matches.has(run.id) && run.session_id != null).map((run) => run.session_id),
+  )
+  return runs.filter(
+    (run) => matches.has(run.id) || (run.session_id != null && sessions.has(run.session_id)),
+  )
 }
 
 function ActivitiesPage() {
@@ -76,8 +91,8 @@ function ActivitiesPage() {
   }, [state.kind, opened])
 
   const search = query.trim()
-  const found =
-    state.kind === 'ready' ? state.runs.filter((run) => matchesQuery(run, search)) : []
+  const found = state.kind === 'ready' ? findRuns(state.runs, search) : []
+  const foundCount = sessionsOf(found).length
   const weeks = state.kind === 'ready' ? groupByWeek(found, state.now) : []
   // Beim Suchen und nach dem Öffnen eines älteren Laufs sollen alle Treffer dastehen.
   const isOpenedHidden =
@@ -91,6 +106,7 @@ function ActivitiesPage() {
 
   const runs = state.kind === 'ready' ? state.runs : []
   const hasRuns = runs.length > 0
+  const runCount = sessionsOf(runs).length
 
   return (
     <>
@@ -99,7 +115,7 @@ function ActivitiesPage() {
           <h1>Aktivitäten</h1>
           {hasRuns && (
             <p className="activities-summary">
-              {runs.length} {runs.length === 1 ? 'Lauf' : 'Läufe'},{' '}
+              {runCount} {runCount === 1 ? 'Lauf' : 'Läufe'},{' '}
               {formatDistance(runs.reduce((sum, run) => sum + run.distance_m, 0))} seit dem{' '}
               {formatLongDate(runs.at(-1)!.start_time)}
             </p>
@@ -153,9 +169,9 @@ function ActivitiesPage() {
         <p id={`${searchId}-result`} className="search-result" role="status">
           {!search
             ? ''
-            : found.length === 0
+            : foundCount === 0
               ? `Keine Läufe zu „${search}“ gefunden.`
-              : `${found.length} ${found.length === 1 ? 'Lauf' : 'Läufe'} zu „${search}“`}
+              : `${foundCount} ${foundCount === 1 ? 'Lauf' : 'Läufe'} zu „${search}“`}
         </p>
       )}
 
@@ -181,29 +197,49 @@ function ActivitiesPage() {
         </section>
       )}
 
-      {visibleWeeks.map((week) => (
-        <section
-          key={week.monday.getTime()}
-          className="activity-week reveal"
-          aria-label={week.title}
-        >
-          <div className="week-header">
-            <h2>{week.title}</h2>
-            <p>
-              <span>
-                {week.runs.length} {week.runs.length === 1 ? 'Lauf' : 'Läufe'}
-              </span>
-              <span>{formatDistance(week.distance_m)}</span>
-              <span>{formatHours(week.moving_time_s)}</span>
-            </p>
-          </div>
-          <ul>
-            {week.runs.map((run) => (
-              <ActivityItem key={run.id} run={run} search={search} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {visibleWeeks.map((week) => {
+        const sessions = sessionsOf(week.runs)
+        return (
+          <section
+            key={week.monday.getTime()}
+            className="activity-week reveal"
+            aria-label={week.title}
+          >
+            <div className="week-header">
+              <h2>{week.title}</h2>
+              <p>
+                <span>
+                  {sessions.length} {sessions.length === 1 ? 'Lauf' : 'Läufe'}
+                </span>
+                <span>{formatDistance(week.distance_m)}</span>
+                <span>{formatHours(week.moving_time_s)}</span>
+              </p>
+            </div>
+            <ul>
+              {sessions.map((parts) => {
+                if (parts.length === 1) {
+                  return <ActivityItem key={parts[0].id} run={parts[0]} search={search} />
+                }
+                // Aufklappen, wenn die gesuchte oder zuletzt geöffnete Aufzeichnung darin steckt.
+                const main = mainOf(parts, (run) => run)
+                const isInside = parts.some(
+                  (run) =>
+                    run.id !== main.id &&
+                    (run.id === opened || (search !== '' && matchesQuery(run, search))),
+                )
+                return (
+                  <SessionItem
+                    key={parts[0].id}
+                    parts={parts}
+                    search={search}
+                    initiallyOpen={isInside}
+                  />
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
 
       {weeks.length > visibleWeeks.length && (
         <button type="button" className="button secondary" onClick={() => setShowAll(true)}>

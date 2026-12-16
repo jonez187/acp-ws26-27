@@ -1720,6 +1720,58 @@ fieldset.plain,
   color: var(--muted);
 }
 
+/* Letzter Lauf als Einheit aus mehreren Aufzeichnungen (US-32): Der Name führt zum Lauf, die
+   ganze obere Fläche bleibt anklickbar, die Aufzeichnungen lassen sich aufklappen. */
+.last-run-session {
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.last-run-session > .last-run {
+  position: relative;
+  background: none;
+}
+
+.last-run-link {
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+.last-run-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+}
+
+.last-run-session:has(.last-run-link:hover) > .last-run {
+  border-radius: 20px;
+  background: var(--raised);
+}
+
+.last-run-session .session-toggle {
+  margin-top: 0;
+}
+
+.last-run-session .session-parts {
+  margin: 0 24px 0 calc(24px + clamp(64px, 10vw, 88px) / 2);
+}
+
+.last-run-session .session-parts.open {
+  border-bottom: 0;
+}
+
+.last-run-session .session-parts .activity:last-child {
+  padding-bottom: 22px;
+}
+
+@media (max-width: 560px) {
+  .last-run-session .session-parts {
+    margin: 0 14px 0 20px;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -2060,6 +2112,93 @@ fieldset.plain,
   stroke: var(--accent);
 }
 
+/* Einheit aus mehreren Aufzeichnungen, etwa mit Ein- und Auslaufen (US-32) */
+.session-toggle {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -6px 0 -12px -4px;
+  padding: 0 4px;
+  border: 0;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.session-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.session-toggle svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s ease;
+}
+
+.session-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+/* Klappt fließend auf wie "Warum gerade das?". Zu ist die Liste unsichtbar, also auch nicht
+   per Tastatur erreichbar. */
+.session-parts {
+  block-size: 0;
+  margin: 0 0 0 calc(clamp(64px, 10vw, 88px) / 2);
+  padding: 0;
+  overflow-y: clip;
+  border-left: 2px solid var(--line-strong);
+  list-style: none;
+  visibility: hidden;
+  transition:
+    block-size 0.28s var(--ease-out),
+    visibility 0.28s;
+}
+
+.session-parts.open {
+  block-size: auto;
+  border-bottom: 1px solid var(--line);
+  visibility: visible;
+}
+
+.session-parts .activity {
+  padding: 10px 0 10px clamp(14px, 3vw, 24px);
+}
+
+.session-parts .activity:last-child {
+  border-bottom: 0;
+}
+
+.session-parts .route-shape {
+  width: 44px;
+}
+
+.session-parts .activity-title h3 {
+  font-size: 1.05rem;
+}
+
+.session-parts .figure strong {
+  font-size: 1.1rem;
+}
+
+.run-session:has(> .session-parts.open) > .activity {
+  border-bottom-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-toggle svg {
+    transition: none;
+  }
+}
+
 /* Lauf im Detail (US-07) */
 
 .back-link {
@@ -2083,6 +2222,11 @@ fieldset.plain,
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.detail-head .session-note {
+  display: block;
+  margin-top: 6px;
 }
 
 .detail-head p {
@@ -3075,7 +3219,10 @@ fieldset.plain,
   list-style: none;
 }
 
-.week-runs .activity:last-child {
+.week-runs > .activity:last-child,
+.week-runs > .run-session:last-child > .activity:has(+ .session-parts:not(.open)),
+.week-runs > .run-session:last-child .session-parts,
+.week-runs > .run-session:last-child .session-parts > .activity:last-child {
   border-bottom: 0;
   padding-bottom: 0;
 }
@@ -4415,6 +4562,7 @@ details[open]::details-content {
   }
 
   details::details-content,
+  .session-parts,
   .smooth-height,
   .session summary::after,
   .more-settings summary::after,

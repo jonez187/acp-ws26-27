@@ -1,4 +1,5 @@
 import type { ProgressWeek } from './api/progress'
+import { groupSessions } from './weeks'
 
 /** So viele Wochen zeigt der Verlauf, so viele zählen für den Vergleich. */
 export const CHART_WEEKS = 12
@@ -37,7 +38,7 @@ export function comparisonFor(weeks: ProgressWeek[], index: number): Comparison 
     elevation_gain_m: before.some((week) => week.elevation_gain_m !== null)
       ? average((week) => week.elevation_gain_m ?? 0)
       : null,
-    run_count: average((week) => week.runs.length),
+    run_count: average((week) => groupSessions(week.runs, (run) => run.activity).length),
   }
 }
 

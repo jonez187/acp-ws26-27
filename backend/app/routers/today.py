@@ -381,7 +381,7 @@ def _today(session: Session, now: datetime) -> TodayData:
     if today is None:
         return TodayData(missing="runs")
 
-    shown = {run.id for run in (*today.used_runs, today.last_run)}
+    shown = {run.id for run in (*today.used_runs, today.last_run)} | set(today.last_run.part_ids)
     feedback = session.get(DayFeedback, today.day)
     return TodayData(
         content=TodayContent(

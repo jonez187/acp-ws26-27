@@ -85,6 +85,10 @@ export type RunSummary = {
   distance_m: number
   minutes: number
   kind: RunKind
+  /** Aufzeichnungen der Einheit, etwa mit getrenntem Ein- und Auslaufen. id ist die wichtigste. */
+  parts: number
+  /** Ihre ids, die älteste zuerst. Leer bei einer einzelnen Aufzeichnung. */
+  part_ids: number[]
 }
 
 export type WeekDay = {

@@ -6,6 +6,8 @@ export type ProgressRun = {
   /** Tag in Ortszeit, z. B. "2026-12-01". */
   day: string
   kind: RunKind
+  /** Art der ganzen Einheit, wenn die Aufzeichnung zu einer gehört, sonst wie kind. */
+  session_kind: RunKind
   activity: Activity
 }
 

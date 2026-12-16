@@ -41,6 +41,9 @@ function Content(props: ContentProps) {
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
   const lastActivity = activities.find((activity) => activity.id === lastRun.id)
+  const lastParts = lastRun.part_ids.flatMap(
+    (id) => activities.find((activity) => activity.id === id) ?? [],
+  )
   const dayLabel = content.day === content.today ? 'Heute' : 'Morgen'
   // Welche Begründung zu dieser Empfehlung zu sehen war, für das Feedback.
   const [seen, setSeen] = useState<{ key: string; source: 'ai' | 'rules' } | null>(null)
@@ -105,7 +108,7 @@ function Content(props: ContentProps) {
           <div className="section-header">
             <h2 id="last-heading">Dein letzter Lauf</h2>
           </div>
-          <LastRun activity={lastActivity} kind={lastRun.kind} />
+          <LastRun activity={lastActivity} run={lastRun} parts={lastParts} />
         </section>
       )}
 

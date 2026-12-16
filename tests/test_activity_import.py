@@ -281,7 +281,25 @@ def test_activity_list(client: TestClient) -> None:
         "avg_pace_s_per_km": 300,
         "avg_hr": None,
         "elevation_gain_m": None,
+        "session_id": None,
     }
+
+
+def test_runs_close_together_form_one_session(client: TestClient) -> None:
+    """Getrennt aufgezeichnetes Ein- und Auslaufen (US-32)."""
+    warm_up = upload_one(client, "a.fit", make_fit(timer_s=600, elapsed_s=600))
+    main = upload_one(client, "b.fit", make_fit(start=START + timedelta(minutes=15)))
+    evening = upload_one(client, "c.fit", make_fit(start=START + timedelta(hours=10)))
+    [warm_up_id], [main_id], [evening_id] = (
+        result["activity_ids"] for result in (warm_up, main, evening)
+    )
+
+    listed = {run["id"]: run["session_id"] for run in client.get("/api/activities").json()}
+    detail = client.get(f"/api/activities/{warm_up_id}").json()
+
+    assert listed == {warm_up_id: main_id, main_id: main_id, evening_id: None}
+    assert [part["id"] for part in detail["session_parts"]] == [warm_up_id, main_id]
+    assert client.get(f"/api/activities/{evening_id}").json()["session_parts"] == []
 
 
 def test_result_names_the_stored_runs(app: FastAPI, client: TestClient) -> None:

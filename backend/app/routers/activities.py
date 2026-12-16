@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 from app.activity_detail import build_detail
 from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
-from app.coach.training import Intervals, classify_runs, kind_seen_after
+from app.coach.training import (
+    Intervals,
+    Run,
+    as_sessions,
+    classify_runs,
+    kind_seen_after,
+    session_ids,
+)
 from app.database import SessionDep
 from app.models import (
     PROFILE_ID,
@@ -63,9 +70,29 @@ async def import_activity_file(
 
 @router.get("")
 def read_activities(session: SessionDep) -> list[ActivityData]:
-    """Alle gespeicherten Läufe, die neuesten zuerst."""
-    activities = session.scalars(select(Activity).order_by(Activity.start_time.desc()))
-    return [ActivityData.model_validate(activity) for activity in activities]
+    """Alle gespeicherten Läufe, die neuesten zuerst, mit ihrer Einheit (US-32)."""
+    activities, runs = _classified(session)
+    ids = session_ids(runs, activities)
+    return [
+        _with_session(activity, ids)
+        for activity in sorted(activities, key=lambda item: item.start_time, reverse=True)
+    ]
+
+
+def _classified(session: Session) -> tuple[list[Activity], list[Run]]:
+    """Alle Läufe, eingeordnet wie auf "Heute"."""
+    profile = session.get(Profile, PROFILE_ID)
+    planned = {
+        stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
+        for stored in session.scalars(select(PlannedWorkout))
+    }
+    activities = list(session.scalars(select(Activity)))
+    return activities, classify_runs(activities, profile.max_hr if profile else None, None, planned)
+
+
+def _with_session(activity: Activity, ids: dict[int, int]) -> ActivityData:
+    data = ActivityData.model_validate(activity)
+    return data.model_copy(update={"session_id": ids.get(activity.id)})
 
 
 @router.get("/{activity_id}")
@@ -78,18 +105,20 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
     detail = build_detail(record.data if record else None)
 
     # Eingeordnet wie auf "Heute", vom Tag danach aus gesehen.
-    profile = session.get(Profile, PROFILE_ID)
-    planned = {
-        stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
-        for stored in session.scalars(select(PlannedWorkout))
-    }
-    runs = classify_runs(
-        session.scalars(select(Activity)).all(), profile.max_hr if profile else None, None, planned
-    )
+    stored, runs = _classified(session)
     run = next(run for run in runs if run.id == activity_id)
+    ids = session_ids(runs, stored)
+    by_id = {item.id: item for item in stored}
+    parts = [
+        _with_session(by_id[other.id], ids)
+        for other in runs
+        if activity_id in ids and ids.get(other.id) == ids[activity_id]
+    ]
     return ActivityDetailData(
-        activity=ActivityData.model_validate(activity),
-        kind=kind_seen_after(run, runs),
+        activity=_with_session(activity, ids),
+        # Die Aufzeichnung für sich, gemessen an den Einheiten wie auf "Heute" (US-32).
+        kind=kind_seen_after(run, as_sessions(runs, stored)),
+        session_parts=parts,
         intervals=IntervalsData.model_validate(run.intervals) if run.intervals else None,
         samples=detail.samples,
         route_size=detail.route_size,

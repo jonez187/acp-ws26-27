@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { forgetOpened, rememberDeleted, rememberOpened } from '../activityList'
 import { deleteActivity, fetchActivity, type Activity, type ActivityDetail } from '../api/activities'
 import { HttpError } from '../api/client'
@@ -9,9 +9,16 @@ import MetricChart from '../components/MetricChart'
 import RouteTrace from '../components/RouteTrace'
 import SplitsTable from '../components/SplitsTable'
 import Toggle from '../components/Toggle'
-import { formatDuration, formatKilometers, formatNumber, formatWeekdayTime } from '../format'
+import {
+  formatDuration,
+  formatDurationShort,
+  formatKilometers,
+  formatNumber,
+  formatTime,
+  formatWeekdayTime,
+} from '../format'
 import { availableMetrics, METRICS, type Metric } from '../metrics'
-import { hrefFor, navigateTo, openedFrom, type Route } from '../routing'
+import { activityHref, hrefFor, navigateTo, openedFrom, type Route } from '../routing'
 import { RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 import Skeleton from '../components/Skeleton'
@@ -92,6 +99,8 @@ function ActivityPage({ id }: { id: number }) {
       )}
       {state.kind === 'ready' && (
         <Detail
+          // Zu einer anderen Aufzeichnung derselben Einheit: Auswahl im Verlauf neu beginnen.
+          key={state.detail.activity.id}
           detail={state.detail}
           onRenamed={(activity) =>
             setState({ kind: 'ready', detail: { ...state.detail, activity } })
@@ -114,6 +123,10 @@ function Detail({ detail, onRenamed }: DetailProps) {
   const [cursor, setCursor] = useState<number | null>(null)
   const [range, setRange] = useState<[number, number] | null>(null)
   const pauseSeconds = activity.elapsed_time_s - activity.moving_time_s
+  // Getrennt aufgezeichnetes Ein- und Auslaufen gehört zur selben Einheit (US-32).
+  const others = detail.session_parts.filter((part) => part.id !== activity.id)
+  const from = openedFrom()
+  const backTo = from === 'heute' || from === 'fortschritt' ? from : undefined
 
   const figures: { label: string; value: string; unit?: string; note?: string }[] = [
     { label: 'Distanz', value: formatKilometers(activity.distance_m), unit: 'km' },
@@ -167,6 +180,21 @@ function Detail({ detail, onRenamed }: DetailProps) {
             </span>
           )}
         </p>
+        {others.length > 0 && (
+          <p className="session-note">
+            Teil einer Einheit mit{' '}
+            {others.length === 1 ? 'einer weiteren Aufzeichnung' : `${others.length} weiteren Aufzeichnungen`}
+            :{' '}
+            {others.map((part, index) => (
+              <Fragment key={part.id}>
+                {index > 0 && ', '}
+                <a href={activityHref(part.id, backTo)}>
+                  {formatTime(part.start_time)} ({formatDurationShort(part.moving_time_s)})
+                </a>
+              </Fragment>
+            ))}
+          </p>
+        )}
       </header>
 
       <dl className="detail-figures">

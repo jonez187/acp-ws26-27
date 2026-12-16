@@ -56,6 +56,9 @@ class ActivityData(BaseModel):
     elevation_gain_m: float | None
     # Streckenform in einem Quadrat von 100 x 100, ohne Koordinaten.
     route: list[tuple[float, float]] | None
+    # Gehört die Aufzeichnung zu einer Einheit aus mehreren, etwa mit getrenntem Ein- und
+    # Auslaufen: die id der wichtigsten. Sonst null (US-32).
+    session_id: int | None = None
 
 
 class SampleData(BaseModel):
@@ -101,6 +104,8 @@ class ActivityDetailData(BaseModel):
     activity: ActivityData
     kind: RunKind
     intervals: "IntervalsData | None"
+    # Alle Aufzeichnungen der Einheit, die älteste zuerst. Leer, wenn der Lauf allein steht.
+    session_parts: list[ActivityData]
     samples: list[SampleData]
     # Breite und Höhe der Strecke, deren längere Seite 100 ist.
     route_size: tuple[float, float] | None
@@ -126,6 +131,8 @@ class ProgressRunData(BaseModel):
     # Tag in Ortszeit.
     day: date
     kind: RunKind
+    # Art der ganzen Einheit, wenn die Aufzeichnung zu einer gehört, sonst wie kind (US-32).
+    session_kind: RunKind
     activity: ActivityData
 
 
@@ -271,6 +278,10 @@ class RunSummaryData(BaseModel):
     distance_m: float
     minutes: float
     kind: RunKind
+    # Aufzeichnungen der Einheit, etwa mit getrenntem Ein- und Auslaufen (US-32).
+    parts: int
+    # Ihre ids, die älteste zuerst. Leer bei einer einzelnen Aufzeichnung.
+    part_ids: list[int]
 
 
 class WeekDayData(BaseModel):
