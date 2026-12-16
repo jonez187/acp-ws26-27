@@ -8,13 +8,13 @@ Ziel des Projekts ist die Entwicklung eines Prototyps, der Läufer*innen dabei u
 
 Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainingsempfehlungen verwendet.
 
-## Geplante Funktionen
+## Funktionen
 
-- Import von Laufaktivitäten über FIT-, GPX- und TCX-Dateien (auch als ZIP oder GZ)
-- Übersicht über Trainingsumfang und Trainingsintensität
-- Analyse und Bewertung absolvierter Trainingseinheiten
-- Individuelle Empfehlungen für kommende Laufeinheiten
-- Berücksichtigung von Nutzerfeedback
+- **Import** von Läufen aus FIT-, GPX- und TCX-Dateien (auch als ZIP oder GZ) oder direkt aus Garmin Connect
+- **Heute:** Empfehlung für die nächste Einheit mit Begründung, Rückmeldung zum Tag, Hinweis an den Coach (mit KI) und Vorschau auf die Woche
+- **Aktivitäten:** alle Läufe mit Suche und Detailseite (Strecke, Verläufe, Splits)
+- **Fortschritt:** Trainingsumfang pro Woche
+- **Profil:** Ziel, maximale Herzfrequenz, KI, Garmin und Daten löschen
 
 ## Technologie
 
@@ -23,15 +23,20 @@ Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainin
 | Frontend | React + TypeScript (Vite) |
 | Backend | Python, FastAPI |
 | Datenbank | SQLite über SQLAlchemy |
+| KI (optional) | Groq mit `gpt-oss-120b`, über eine OpenAI-kompatible Schnittstelle |
+| Garmin (optional) | Personal API von Garmin Connect |
 | Tests | pytest |
 
 ## Projektstruktur
 
 ```
-├── backend/     FastAPI-Anwendung (app/), Abhängigkeiten
-├── frontend/    React-Anwendung
-├── docs/        technische Dokumentation
-└── tests/       Backend-Tests (pytest)
+├── backend/app/
+│   ├── activity_import/   liest Dateien aus und speichert Läufe
+│   ├── coach/             ordnet Läufe ein und bestimmt die Empfehlung
+│   └── routers/           API-Endpunkte
+├── frontend/src/          React-Anwendung (pages/, components/, api/)
+├── docs/                  technische Dokumentation
+└── tests/                 Backend-Tests (pytest)
 ```
 
 ## Lokal starten
@@ -47,13 +52,20 @@ python -m venv .venv
 # Windows:      .venv\Scripts\activate
 # macOS/Linux:  source .venv/bin/activate
 pip install -r requirements-dev.txt
+cp .env.example .env
 
 # Frontend (in einem zweiten Terminal)
 cd frontend
 npm install
 ```
 
-Für die Erklärung durch die KI (optional): `backend/.env.example` nach `backend/.env` kopieren und den Schlüssel eintragen. Ohne Schlüssel gilt die Begründung der Regeln. Die Datei `.env` nie committen.
+Die Datei `backend/.env` muss vorhanden sein, sonst startet das Backend mit dem Befehl unten nicht. Alle Werte darin sind optional, die Datei nie committen:
+
+- `AI_API_KEY`: Schlüssel von Groq. Ohne ihn läuft die App ohne KI, es gilt die Begründung der Regeln.
+- `AI_BASE_URL`, `AI_MODEL`: anderer Anbieter oder anderes Modell, z. B. Ollama lokal.
+- `RUNNING_COACH_SECRET`: Schlüssel, mit dem der Garmin-Schlüssel verschlüsselt wird. Ohne Angabe legt die App selbst einen an.
+
+Garmin wird nicht hier, sondern in der App unter „Profil“ verbunden.
 
 Nach einem `git pull` mit neuen Abhängigkeiten `pip install -r requirements-dev.txt` bzw. `npm install` erneut ausführen.
 
@@ -76,13 +88,19 @@ Danach http://localhost:5173 öffnen. Ob Backend und Datenbank laufen, zeigt htt
 ### Tests
 
 ```bash
-# im Hauptverzeichnis, virtuelle Umgebung des Backends aktiv
+# Backend: im Hauptverzeichnis, virtuelle Umgebung des Backends aktiv
 pytest
+
+# Frontend: im Ordner frontend/
+npm run lint
+npm run build
 ```
 
 ## Dokumentation
 
-Weitere Informationen zum Projekt befinden sich im [GitHub Wiki](../../wiki).
+- [Aufbau](docs/aufbau.md): vom Import zur Empfehlung
+- [Daten und Datenschutz](docs/datenschutz.md)
+- [GitHub Wiki](../../wiki): Vision, Backlog, Sprints, Trainingslogik
 
 ## Projektkontext
 
