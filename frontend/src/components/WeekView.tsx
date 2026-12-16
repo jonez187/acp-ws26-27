@@ -1,4 +1,4 @@
-import type { ProgressWeek } from '../api/progress'
+import type { ProgressRun, ProgressWeek } from '../api/progress'
 import type { RunKind } from '../api/today'
 import {
   formatDistance,
@@ -14,8 +14,9 @@ import { useDirection } from '../motion'
 import { addDays, rememberWeek, type Comparison } from '../progress'
 import { activityHref } from '../routing'
 import { RUN_KINDS } from '../sessions'
-import { nameByTimeOfDay } from '../weeks'
+import { groupSessions, mainOf, nameByTimeOfDay } from '../weeks'
 import ActivityItem from './ActivityItem'
+import SessionItem from './SessionItem'
 
 type Props = {
   week: ProgressWeek
@@ -53,14 +54,16 @@ function Stat({ label, value, average }: { label: string; value: string; average
 function WeekView(props: Props) {
   const { week, position, title, note, today, comparison, onOlder, onNewer, onLatest } = props
   const direction = useDirection(position, week.start)
+  // Ein- und Auslaufen gehören mit zur Einheit, sie zählt als ein Lauf (US-32).
+  const sessions = groupSessions(week.runs, (run) => run.activity)
   const days = Array.from({ length: 7 }, (_, index) => {
     const day = addDays(week.start, index)
-    const runs = week.runs.filter((run) => run.day === day)
-    return { day, runs, distance: runs.reduce((sum, run) => sum + run.activity.distance_m, 0) }
+    const runs = sessions.filter((parts) => parts[0].day === day)
+    return { day, runs, distance: runs.reduce((sum, parts) => sum + sessionDistance(parts), 0) }
   })
   const longest = Math.max(...days.map((entry) => entry.distance))
-  const kinds = LEGEND.filter((kind) => week.runs.some((run) => run.kind === kind))
-  const runCount = week.runs.length
+  const kinds = LEGEND.filter((kind) => week.runs.some((run) => run.session_kind === kind))
+  const runCount = sessions.length
   const isRunning = addDays(week.start, 6) >= today
   const open = () => rememberWeek(week.start)
 
@@ -145,10 +148,14 @@ function WeekView(props: Props) {
               </span>
               <span className="day-track">
                 {runs.length === 0 && <span className="day-none" aria-hidden="true" />}
-                {runs.map(({ activity, kind }) => {
+                {runs.map((parts) => {
+                  const { activity, session_kind: kind } = mainOf(parts, (run) => run.activity)
                   const name = activity.title ?? nameByTimeOfDay(activity.start_time)
-                  const share = longest > 0 ? activity.distance_m / longest : 0
-                  const label = `${formatDistance(activity.distance_m)}, ${RUN_KINDS[kind]}`
+                  const sum = sessionDistance(parts)
+                  const time = parts.reduce((total, run) => total + run.activity.moving_time_s, 0)
+                  const share = longest > 0 ? sum / longest : 0
+                  const recordings = parts.length > 1 ? `, ${parts.length} Aufzeichnungen` : ''
+                  const label = `${formatDistance(sum)}, ${RUN_KINDS[kind]}${recordings}`
                   return (
                     <a
                       key={activity.id}
@@ -160,11 +167,12 @@ function WeekView(props: Props) {
                     >
                       <span className="chart-tooltip" aria-hidden="true">
                         <strong>{name}</strong>
-                        <span>{formatWeekdayTime(activity.start_time)}</span>
+                        <span>{formatWeekdayTime(parts[0].activity.start_time)}</span>
                         <span>
-                          {formatDistance(activity.distance_m)},{' '}
-                          {formatDurationShort(activity.moving_time_s)},{' '}
-                          {formatPace(activity.avg_pace_s_per_km)}
+                          {formatDistance(sum)}, {formatDurationShort(time)},{' '}
+                          {parts.length > 1
+                            ? `${parts.length} Aufzeichnungen`
+                            : formatPace(activity.avg_pace_s_per_km)}
                         </span>
                         <span className="tooltip-kind">
                           <span className={`kind-swatch ${kind}`} />
@@ -197,14 +205,23 @@ function WeekView(props: Props) {
 
         {runCount > 0 ? (
           <ul className="week-runs">
-            {week.runs.map((run) => (
-              <ActivityItem
-                key={run.activity.id}
-                run={run.activity}
-                from="fortschritt"
-                onOpen={open}
-              />
-            ))}
+            {sessions.map((parts) =>
+              parts.length === 1 ? (
+                <ActivityItem
+                  key={parts[0].activity.id}
+                  run={parts[0].activity}
+                  from="fortschritt"
+                  onOpen={open}
+                />
+              ) : (
+                <SessionItem
+                  key={parts[0].activity.id}
+                  parts={parts.map((run) => run.activity)}
+                  from="fortschritt"
+                  onOpen={open}
+                />
+              ),
+            )}
           </ul>
         ) : (
           <p className="week-empty">
@@ -216,6 +233,10 @@ function WeekView(props: Props) {
       </div>
     </section>
   )
+}
+
+function sessionDistance(parts: ProgressRun[]): number {
+  return parts.reduce((sum, run) => sum + run.activity.distance_m, 0)
 }
 
 function Chevron({ direction }: { direction: 'left' | 'right' }) {

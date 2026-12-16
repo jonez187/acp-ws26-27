@@ -14,7 +14,14 @@ from app.coach.rules import (
     for_wish,
     recommend,
 )
-from app.coach.training import History, Intervals, RunKind, StoredRun, classify_runs
+from app.coach.training import (
+    History,
+    Intervals,
+    RunKind,
+    StoredRun,
+    as_sessions,
+    classify_runs,
+)
 from app.coach.wording import runs_text
 
 _HEADLINES: dict[SessionKind, str] = {
@@ -33,6 +40,12 @@ class RunSummary:
     distance_m: float
     minutes: float
     kind: RunKind
+    # Aufzeichnungen der Einheit, die älteste zuerst. id ist die wichtigste (US-32).
+    part_ids: tuple[int, ...] = ()
+
+    @property
+    def parts(self) -> int:
+        return max(len(self.part_ids), 1)
 
 
 @dataclass(frozen=True)
@@ -80,7 +93,8 @@ def build_today(
     """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     current = [run for run in stored if run.start_time <= now]
-    runs = classify_runs(current, max_hr, timezone, planned)
+    # Für den Coach zählen Läufe kurz nacheinander als eine Einheit (US-32).
+    runs = as_sessions(classify_runs(current, max_hr, timezone, planned), current)
     if not runs:
         return None
 
@@ -88,7 +102,8 @@ def build_today(
     is_today = runs[-1].day < today
     history = History(today if is_today else today + timedelta(days=1), runs)
     summaries = [
-        RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run)) for run in runs
+        RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run), run.part_ids)
+        for run in runs
     ]
     monday = today - timedelta(days=today.weekday())
     days = [monday + timedelta(days=offset) for offset in range(7)]

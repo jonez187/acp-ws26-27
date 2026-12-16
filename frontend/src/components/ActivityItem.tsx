@@ -11,7 +11,7 @@ type Props = {
   /** Passende Stellen im Namen werden markiert. */
   search?: string
   /** Wohin "Zurück" auf der Detailseite führt, siehe activityHref. */
-  from?: 'fortschritt'
+  from?: 'fortschritt' | 'heute'
   onOpen?: () => void
 }
 

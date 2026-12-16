@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.clock import get_now
-from app.coach.training import Intervals, classify_runs, kind_seen_after
+from app.coach.training import (
+    Intervals,
+    as_sessions,
+    classify_runs,
+    kind_seen_after,
+    session_ids,
+)
 from app.database import SessionDep
 from app.models import PROFILE_ID, Activity, PlannedWorkout, Profile
 from app.progress import build_weeks
@@ -26,7 +32,11 @@ def read_progress(session: SessionDep, now: Annotated[datetime, Depends(get_now)
         for stored in session.scalars(select(PlannedWorkout))
     }
     runs = classify_runs(activities, profile.max_hr if profile else None, None, planned)
-    kinds = {run.id: kind_seen_after(run, runs) for run in runs}
+    # Jede Aufzeichnung für sich, gemessen an den Einheiten wie auf "Heute" (US-32).
+    sessions = as_sessions(runs, activities)
+    kinds = {run.id: kind_seen_after(run, sessions) for run in runs}
+    ids = session_ids(runs, activities)
+    session_kinds = {run.id: kind_seen_after(run, sessions) for run in sessions}
     weeks = build_weeks(activities, now)
     return ProgressData(
         today=now.astimezone().date(),
@@ -40,7 +50,10 @@ def read_progress(session: SessionDep, now: Annotated[datetime, Depends(get_now)
                     ProgressRunData(
                         day=day,
                         kind=kinds[activity.id],
-                        activity=ActivityData.model_validate(activity),
+                        session_kind=session_kinds[ids.get(activity.id, activity.id)],
+                        activity=ActivityData.model_validate(activity).model_copy(
+                            update={"session_id": ids.get(activity.id)}
+                        ),
                     )
                     for day, activity in week.runs
                 ],

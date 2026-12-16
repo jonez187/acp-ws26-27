@@ -92,6 +92,11 @@ export function formatWeekdayTime(iso: string): string {
   return `${formatWeekday(iso)}, ${timeFormat.format(new Date(iso))} Uhr`
 }
 
+/** "11:17 Uhr" */
+export function formatTime(iso: string): string {
+  return `${timeFormat.format(new Date(iso))} Uhr`
+}
+
 /** Unter einer Stunde "38:10 min", sonst "1:27 h" */
 export function formatDurationShort(seconds: number): string {
   return Math.round(seconds) < 3600 ? `${formatDuration(seconds)} min` : formatHours(seconds)

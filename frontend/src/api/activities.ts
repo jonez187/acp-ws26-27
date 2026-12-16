@@ -31,6 +31,11 @@ export type Activity = {
   elevation_gain_m: number | null
   /** Streckenform in einem Quadrat von 100 x 100. Leer oder null: keine. */
   route: [number, number][] | null
+  /**
+   * Gehört die Aufzeichnung zu einer Einheit aus mehreren, etwa mit getrenntem Ein- und
+   * Auslaufen: die id der wichtigsten. Sonst null.
+   */
+  session_id?: number | null
 }
 
 function failed(file: File, message: string): ImportResult[] {
@@ -129,6 +134,8 @@ export type ActivityDetail = {
   activity: Activity
   kind: RunKind
   intervals: Intervals | null
+  /** Alle Aufzeichnungen der Einheit, die älteste zuerst. Leer, wenn der Lauf allein steht. */
+  session_parts: Activity[]
   samples: Sample[]
   /** Breite und Höhe der Strecke, die längere Seite ist 100. null ohne GPS. */
   route_size: [number, number] | null

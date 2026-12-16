@@ -5,7 +5,7 @@ im Wiki auf der Seite "Trainingslogik".
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 from functools import cached_property
 from statistics import median, quantiles
@@ -48,6 +48,10 @@ LONG_MAX_MINUTES = 150
 LONG_THRESHOLD_MAX = 140
 LONG_RUNS_FOR_BASE = 3
 
+# Läufe am selben Tag mit höchstens so viel Pause dazwischen sind eine Einheit, etwa getrennt
+# aufgezeichnetes Ein- und Auslaufen (US-32).
+SESSION_GAP = timedelta(minutes=30)
+
 
 @dataclass(frozen=True)
 class Intervals:
@@ -63,6 +67,7 @@ class StoredRun(Protocol):
     start_time: datetime
     distance_m: float
     moving_time_s: float
+    elapsed_time_s: float
     avg_pace_s_per_km: float
     effort: dict[str, Any] | None
 
@@ -77,6 +82,13 @@ class Run:
     # None: Die Daten reichen für die Einordnung nicht aus.
     is_hard: bool | None
     intervals: Intervals | None = None
+    # Bei einer Einheit aus mehreren Aufzeichnungen ihre ids, die älteste zuerst. id ist die
+    # wichtigste.
+    part_ids: tuple[int, ...] = ()
+
+    @property
+    def parts(self) -> int:
+        return max(len(self.part_ids), 1)
 
 
 def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
@@ -133,6 +145,63 @@ def classify_runs(
         minutes = run.moving_time_s / 60
         runs.append(Run(run.id, days[index], run.distance_m, minutes, is_hard, intervals))
     return runs
+
+
+def as_sessions(runs: list[Run], stored: Iterable[StoredRun]) -> list[Run]:
+    """Fasst Läufe kurz nacheinander am selben Tag zu einer Einheit zusammen (US-32).
+
+    runs: von classify_runs. Jeder Lauf wird vorher einzeln eingeordnet, die Einheit ist hart,
+    wenn einer ihrer Läufe hart ist. Ihre id ist die der wichtigsten Aufzeichnung.
+    """
+    return [_session(group) for group in group_sessions(runs, stored)]
+
+
+def session_ids(runs: list[Run], stored: Iterable[StoredRun]) -> dict[int, int]:
+    """Zu jeder Aufzeichnung einer Einheit aus mehreren die id der wichtigsten. Allein
+    stehende Aufzeichnungen fehlen."""
+    return {
+        run.id: _session(group).id
+        for group in group_sessions(runs, stored)
+        if len(group) > 1
+        for run in group
+    }
+
+
+def group_sessions(runs: list[Run], stored: Iterable[StoredRun]) -> list[list[Run]]:
+    """Die Läufe jeder Einheit, die ältesten zuerst. Siehe as_sessions."""
+    times = {
+        run.id: (run.start_time, run.start_time + timedelta(seconds=run.elapsed_time_s))
+        for run in stored
+    }
+    groups: list[list[Run]] = []
+    for run in runs:
+        last = groups[-1][-1] if groups else None
+        if (
+            last
+            and last.day == run.day
+            and times[run.id][0] - times[last.id][1] <= SESSION_GAP
+        ):
+            groups[-1].append(run)
+        else:
+            groups.append([run])
+    return groups
+
+
+def _session(group: list[Run]) -> Run:
+    if len(group) == 1:
+        return group[0]
+    # Die wichtigste Aufzeichnung: die längste harte, sonst die längste.
+    main = max(group, key=lambda run: (run.is_hard is True, run.minutes))
+    hard = [run.is_hard for run in group]
+    is_hard = True if True in hard else (None if None in hard else False)
+    return replace(
+        main,
+        distance_m=sum(run.distance_m for run in group),
+        minutes=sum(run.minutes for run in group),
+        is_hard=is_hard,
+        intervals=main.intervals or next((run.intervals for run in group if run.intervals), None),
+        part_ids=tuple(run.id for run in group),
+    )
 
 
 def _hr_seconds(run: StoredRun) -> dict[int, float]:

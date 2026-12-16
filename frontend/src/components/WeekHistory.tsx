@@ -4,6 +4,7 @@ import { formatDistance, formatHours, formatNumber, formatWeekRange } from '../f
 import type { RunKind } from '../api/today'
 import { axisTicks, chartWindow, firstRunWeek, monthStarting } from '../progress'
 import { RUN_KINDS } from '../sessions'
+import { groupSessions, mainOf } from '../weeks'
 
 type Props = {
   weeks: ProgressWeek[]
@@ -16,7 +17,7 @@ const km = (week: ProgressWeek) => week.distance_m / 1000
 const LEGEND: RunKind[] = ['easy', 'long', 'hard', 'unknown']
 
 /**
- * Kilometer der letzten Wochen als Balken, ein Abschnitt pro Lauf. Ein Klick auf eine Woche zeigt sie oben im
+ * Kilometer der letzten Wochen als Balken, ein Abschnitt pro Einheit (US-32). Ein Klick auf eine Woche zeigt sie oben im
  * Detail. Die gestrichelte Linie ist der Schnitt der abgeschlossenen Wochen seit dem ersten
  * Lauf.
  */
@@ -35,7 +36,7 @@ function WeekHistory({ weeks, selected, onSelect }: Props) {
   const height = (value: number): CSSProperties => ({ '--at': value / top }) as CSSProperties
   // Beschriftungen nahe der Ø-Linie fallen weg, sonst überlappen sie.
   const kinds = LEGEND.filter((kind) =>
-    shown.some(({ week }) => week.runs.some((run) => run.kind === kind)),
+    shown.some(({ week }) => week.runs.some((run) => run.session_kind === kind)),
   )
   const clear = (tick: number) => average === 0 || Math.abs(tick - average) / top > 0.1
 
@@ -67,7 +68,8 @@ function WeekHistory({ weeks, selected, onSelect }: Props) {
             const amount = km(week)
             const isSelected = index === selected
             const range = formatWeekRange(week.start)
-            const runs = `${week.runs.length} ${week.runs.length === 1 ? 'Lauf' : 'Läufe'}`
+            const sessions = groupSessions(week.runs, (run) => run.activity)
+            const runs = `${sessions.length} ${sessions.length === 1 ? 'Lauf' : 'Läufe'}`
             const month = monthStarting(week.start)
             return (
               <li key={week.start} className={index === current ? 'current' : undefined}>
@@ -84,12 +86,14 @@ function WeekHistory({ weeks, selected, onSelect }: Props) {
                     )}
                     {amount > 0 && (
                       <span className="history-bar" style={{ height: `${(amount / top) * 100}%` }}>
-                        {/* Ein Abschnitt pro Lauf, der erste unten. */}
-                        {week.runs.map(({ activity, kind }) => (
+                        {/* Ein Abschnitt pro Einheit, die erste unten. */}
+                        {sessions.map((parts) => (
                           <span
-                            key={activity.id}
-                            className={`history-segment ${kind}`}
-                            style={{ flexGrow: activity.distance_m }}
+                            key={parts[0].activity.id}
+                            className={`history-segment ${mainOf(parts, (run) => run.activity).session_kind}`}
+                            style={{
+                              flexGrow: parts.reduce((sum, run) => sum + run.activity.distance_m, 0),
+                            }}
                           />
                         ))}
                       </span>

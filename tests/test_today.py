@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,10 @@ class FakeRun:
     distance_m: float = 8000
     avg_pace_s_per_km: float = 360
     effort: dict[str, Any] | None = None
+
+    @property
+    def elapsed_time_s(self) -> float:
+        return self.moving_time_s
 
 
 def run(days_ago: int, minutes: float = 45, hour: int = 8, is_hard: bool = False) -> FakeRun:
@@ -181,6 +185,33 @@ def test_used_runs_and_last_run_are_summarized() -> None:
     ]
     assert today.last_run.day == date(2026, 12, 1)
     assert today.last_run.kind == "hard"
+
+
+def test_runs_close_together_are_one_session() -> None:
+    """Getrennt aufgezeichnetes Ein- und Auslaufen gehört zur Einheit (US-32)."""
+    day = 1
+    warm_up = replace(run(day, minutes=15), id=1)
+    test = replace(run(day, minutes=20, is_hard=True), id=2)
+    cool_down = replace(run(day, minutes=10), id=3)
+    # 5 und 10 Minuten Pause dazwischen.
+    test = replace(test, start_time=warm_up.start_time + timedelta(minutes=20))
+    cool_down = replace(cool_down, start_time=test.start_time + timedelta(minutes=30))
+    # Am Abend ist ein eigener Lauf.
+    evening = replace(run(day, minutes=30, hour=19), id=4)
+    weekly = [run(days) for days in (8, 10, 12, 15, 17, 19)]
+
+    today = build(*OLDER, *weekly, warm_up, test, cool_down, evening)
+    alone = build(*OLDER, *weekly, replace(test, moving_time_s=45 * 60), evening)
+
+    [monday] = [entry for entry in today.week if entry.day == date(2026, 12, 1)]
+    assert [(r.id, r.minutes, r.kind, r.part_ids) for r in monday.runs] == [
+        (2, 45, "hard", (1, 2, 3)),
+        (4, 30, "easy", ()),
+    ]
+    assert today.last_run.id == 4
+    # Ein- und Auslaufen drücken die übliche Dauer nicht.
+    found, expected = today.recommendation, alone.recommendation
+    assert (found.rule, found.session, found.facts) == (expected.rule, expected.session, expected.facts)
 
 
 # --- Endpunkt ---
