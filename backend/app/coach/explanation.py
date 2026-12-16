@@ -39,8 +39,9 @@ Regeln:
 - Keine Aufzählung, keine Überschrift, keine Emojis.
 - Keine medizinischen Aussagen. Gesundheitliche Beschwerden deutest du nicht."""
 
-# Eine Zahl, die nicht Teil eines Wortes ist wie in "VO2max".
-_NUMBER = re.compile(r"(?<![^\W\d_])\d+")
+# Eine Zahl, die nicht Teil eines Wortes ist wie in "VO2max". Nach einem x zählt sie, wie in
+# "8x600m" (US-29).
+_NUMBER = re.compile(r"(?<![^\W\d_xX])\d+")
 
 
 def sent_lines(today: Today, goal: str) -> list[str]:

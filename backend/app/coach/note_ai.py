@@ -45,6 +45,12 @@ Wunsch. „Mit morgen tauschen“ ist also der Wunsch, bei dem „von morgen“ 
 „wahl“, eine Zahl, immer die Nummer einer Zeile unter „Das geht“:
 - Bei „hart“, „lang“ und „laufen“ die Zeile, die genau dazu passt. Gibt es dort keine, die Zeile \
 „geplant“, auch wenn der Wunsch unter „Das geht, ist aber nicht ideal“ steht.
+- Für „hart“ gibt es meist zwei Zeilen, Schwelle und VO2max. Nennt sie eine Art oder eine \
+genaue Einheit, nimm die Zeile dieser Art: Abschnitte ab etwa 5 min oder 1,5 km sind Schwelle, \
+bis etwa 4 min oder 1 km VO2max, ein Tempodauerlauf ist Schwelle. Einen Tempodauerlauf gibt \
+es unten nie, nur Intervalle. Ist das unklar oder nennt sie \
+keine Art, nimm die Zeile, bei der steht, dass sie als Nächstes dran ist. Das gilt auch für \
+„alternative“.
 - Bei „weniger“ etwas Leichteres als geplant, das dazu passt. Hat sie heute gar keine Zeit \
 oder kann gar nicht laufen, den Ruhetag. Bei Beschwerden den Ruhetag oder höchstens den \
 kürzesten Lauf.
@@ -67,9 +73,13 @@ Intervalle, fehlt er in dieser Woche. Wenn du lieber schnell laufen willst, geht
 nicht, deine letzte harte Einheit war erst gestern.“ Mit „alternative“ noch dazu, etwa: „Wenn du \
 trotzdem laufen möchtest, passt ein kurzer lockerer Lauf.“ Ohne „alternative“ erwähnst du \
 keinen anderen Lauf.
-- Will sie eine bestimmte Art Intervalle, etwa VO2max, und unten steht eine andere, zählt das \
-trotzdem als „hart“. Sag dann, welche Intervalle dran sind und warum. Nenn nie Intervalle, die \
-nicht unten stehen.
+- Nimmst du die Art, die nicht als Nächstes dran ist, sag das, etwa: „Eigentlich wäre Schwelle \
+dran, VO2max geht aber genauso.“ Mehr über frühere Läufe sagst du dazu nicht.
+- Will sie Intervalle, die unten nicht genau so stehen, etwa 8 × 600 m oder einen \
+Tempodauerlauf, sag, dass du die nicht vorgeben kannst, und nenn die Intervalle, die am \
+nächsten dran sind. Beginn dann damit, etwa: „8 × 600 m kann ich nicht vorgeben, am nächsten dran sind \
+die VO2max-Intervalle 4 × 3 min.“ \
+Schreib nie, dass sie ihre Einheit laufen kann, und nenn nie Intervalle, die nicht unten stehen.
 - Gründe stehen unten. Nimm nur den, der bei ihrem Wunsch steht, und keinen anderen. Erfinde \
 nichts und erklär nicht, was eine Einheit bringt.
 - Du entscheidest nur über diesen einen Tag. Sag nichts darüber, was an anderen Tagen kommt. \
@@ -103,7 +113,7 @@ def option_lines(
     proposal = recommendation.proposal
     lines = []
     for number, session in enumerate(options, start=1):
-        text = _session_text(session)
+        text = _session_text(session, recommendation)
         if session == recommendation.session:
             line = f"geplant: {text}"
         elif proposal and proposal.kind == "make_up" and session == proposal.session:
@@ -116,15 +126,17 @@ def option_lines(
     return lines
 
 
-def _session_text(session: Session) -> str:
-    """Bei Intervallen mit dem Hinweis, dass es nur diese gibt. Sonst übernimmt die KI eine
-    andere Art aus dem Hinweis, etwa VO2max, wenn Schwelle dran ist."""
+def _session_text(session: Session, recommendation: Recommendation) -> str:
+    """Bei Intervallen mit dem Hinweis, ob diese Art im Wechsel dran ist (US-29)."""
     text = explanation.session_text(session)
-    if session.kind != "hard" or session.focus is None:
+    due = recommendation.due_focus
+    if session.kind != "hard" or session.focus is None or due is None:
         return text
+    if session.focus == due:
+        return f"{text}. Im Wechsel ist {FOCUS_NAMES[due]} als Nächstes dran"
     return (
-        f"{text}. Andere Intervalle gibt es an diesem Tag nicht, Schwelle und VO2max wechseln "
-        f"sich ab, diesmal ist {FOCUS_NAMES[session.focus]} dran"
+        f"{text}. Im Wechsel wäre {FOCUS_NAMES[due]} dran, {FOCUS_NAMES[session.focus]} geht "
+        "aber genauso"
     )
 
 
@@ -177,7 +189,7 @@ def message_lines(
     options = choices.options(recommendation, text)
     cautions = [
         f"{number}. für „{_wish(caution.session.kind)}“: "
-        f"{_session_text(caution.session)}. Dagegen spricht: {caution.reason}"
+        f"{_session_text(caution.session, recommendation)}. Dagegen spricht: {caution.reason}"
         + (f" Und {moved}" if (moved := _moved_text(caution.session, recommendation, today if day == today else None)) else "")
         for number, caution in enumerate(
             choices.suggestions(recommendation, text), start=len(options) + 1

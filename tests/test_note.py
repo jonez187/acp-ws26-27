@@ -33,6 +33,14 @@ HARD = {
     "focus": "threshold",
     "stage": 1,
 }
+# Auf Wunsch geht auch die andere Art Intervalle (US-29).
+VO2MAX = {
+    "kind": "hard",
+    "minutes": [30, 35],
+    "intervals": {"count": 4, "work_s": 120, "rest_s": 120},
+    "focus": "vo2max",
+    "stage": 1,
+}
 SHORT = {"kind": "short", "minutes": [30, 40], "intervals": None, "focus": None, "stage": None}
 LESS_TIME = {"kind": "short", "minutes": [20, 30], "intervals": None, "focus": None, "stage": None}
 REST_DATA = {"kind": "rest", "minutes": None, "intervals": None, "focus": None, "stage": None}
@@ -44,7 +52,7 @@ class FakeAi:
     host = "ki.example"
 
     def __init__(self) -> None:
-        self.answer: str = answer(5)
+        self.answer: str = answer(6)
         self.error: Exception | None = None
         self.messages: list[str] = []
 
@@ -143,8 +151,8 @@ def test_ai_chooses_from_what_the_rules_allow(client: TestClient, ai: FakeAi) ->
     assert found["note"] == {
         "text": "Hab heute schlecht geschlafen.",
         "planned": EASY,
-        "options": [EASY, HARD, SHORT, LESS_TIME, REST_DATA],
-        "chosen": 4,
+        "options": [EASY, HARD, VO2MAX, SHORT, LESS_TIME, REST_DATA],
+        "chosen": 5,
         "reason": REASON,
         "model": "test-modell",
         "complaint": False,
@@ -166,16 +174,18 @@ def test_only_summaries_and_the_note_are_sent(client: TestClient, ai: FakeAi) ->
     [message] = ai.messages
     lines = message.splitlines()
     assert lines[0] == "Tag der Empfehlung: heute, Dienstag, 01.12."
-    assert lines[-9:] == [
+    assert lines[-10:] == [
         "Das geht:",
         "1. geplant: lockerer Lauf, 45–55 min",
         "2. für „hart“: Schwellenintervalle 3 × 5 min, dazwischen 2 min Traben, mit Ein- und "
-        "Auslaufen insgesamt 35–40 min. Andere Intervalle gibt es an diesem Tag nicht, Schwelle und "
-        "VO2max wechseln sich ab, diesmal ist Schwelle dran. Passt, in den 2 Tagen davor war "
-        "nichts Hartes.",
-        "3. leichter: kurzer lockerer Lauf, 30–40 min",
-        "4. leichter: kurzer lockerer Lauf, 20–30 min",
-        "5. leichter: Ruhetag",
+        "Auslaufen insgesamt 35–40 min. Im Wechsel ist Schwelle als Nächstes dran. Passt, in den "
+        "2 Tagen davor war nichts Hartes.",
+        "3. für „hart“: VO2max-Intervalle 4 × 2 min, dazwischen 2 min Traben, mit Ein- und "
+        "Auslaufen insgesamt 30–35 min. Im Wechsel wäre Schwelle dran, VO2max geht aber genauso. "
+        "Passt, in den 2 Tagen davor war nichts Hartes.",
+        "4. leichter: kurzer lockerer Lauf, 30–40 min",
+        "5. leichter: kurzer lockerer Lauf, 20–30 min",
+        "6. leichter: Ruhetag",
         "Das geht nicht:",
         "für „lang“: In deinem Wochenrhythmus gibt es keinen langen Lauf.",
         "Hinweis: „Hab heute schlecht geschlafen.“",
@@ -290,7 +300,7 @@ def test_complaints_only_allow_something_lighter(client: TestClient, ai: FakeAi)
         "kein JSON",
         "[1]",
         answer(0),
-        answer(6),
+        answer(7),
         answer("1"),
         answer(True),
         answer(1.0),

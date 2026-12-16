@@ -1021,7 +1021,7 @@ def test_free_day_allows_more_on_request() -> None:
     assert friday.moves == (Move("long", SA),)
     # Montag: Die harte Einheit vom Mittwoch lässt sich vorziehen.
     monday = rhythm_advice(MO)
-    assert kinds_on_request(monday) == ["short", "hard"]
+    assert kinds_on_request(monday) == ["short", "hard", "hard"]
     assert monday.moves == (Move("hard", MO + timedelta(days=2)),)
 
 
@@ -1038,17 +1038,17 @@ SECOND_HARD = (
 def test_second_hard_run_is_only_suggested_if_more_than_a_third_would_be_hard() -> None:
     monday = rhythm_advice(MO, pattern=HARD_THURSDAY)
     assert kinds_on_request(monday) == ["short"]
-    assert cautions(monday) == [("hard", SECOND_HARD)]
+    assert cautions(monday) == [("hard", SECOND_HARD)] * 2
     # Mit dem heutigen wären es 2 von 6 Läufen, genau ein Drittel.
     six_runs = {2: (50, False), 3: (40, True), 4: (50, False), 5: (75, False), 6: (50, False)}
-    assert kinds_on_request(rhythm_advice(MO, pattern=six_runs)) == ["short", "hard"]
+    assert kinds_on_request(rhythm_advice(MO, pattern=six_runs)) == ["short", "hard", "hard"]
 
 
 def test_hard_instead_of_long_is_only_suggested() -> None:
     long_sunday = {1: (50, False), 3: (50, False), 6: (80, False)}
     missing = "Der lange Lauf fehlt dann in dieser Woche."
-    assert cautions(rhythm_advice(SO, pattern=long_sunday)) == [("hard", missing)]
-    assert cautions(rhythm_advice(SA)) == [("hard", f"{missing} {SECOND_HARD}")]
+    assert cautions(rhythm_advice(SO, pattern=long_sunday)) == [("hard", missing)] * 2
+    assert cautions(rhythm_advice(SA)) == [("hard", f"{missing} {SECOND_HARD}")] * 2
     # Für diese Ziele ist der lange Lauf wichtiger.
     marathon = rhythm_advice(SA, goal="marathon")
     assert marathon.session.kind == "long" and marathon.with_caution == ()
@@ -1093,10 +1093,20 @@ def test_nothing_on_request_after_more_volume() -> None:
     assert len(result.wish_limits) == 3
 
 
+def test_both_kinds_of_intervals_on_request() -> None:
+    """Die Art im Wechsel zuerst, auf Wunsch auch die andere, an harten Tagen auch (US-29)."""
+    tuesday = rhythm_advice(DI)
+    assert [s.focus for s in tuesday.on_request] == ["threshold", "vo2max"]
+    assert tuesday.due_focus == "threshold"
+    wednesday = rhythm_advice(MI)
+    assert (wednesday.session.kind, wednesday.session.focus) == ("hard", "threshold")
+    assert [(s.kind, s.focus) for s in wednesday.on_request] == [("hard", "vo2max")]
+
+
 def test_hard_run_can_be_moved_forward() -> None:
     """Hart auf Wunsch kurz vor dem harten Tag zieht ihn vor. Dort ist dann Pause oder locker."""
     tuesday, wednesday = rhythm_advice(DI), rhythm_advice(MI)
-    assert kinds_on_request(tuesday) == ["hard"]
+    assert kinds_on_request(tuesday) == ["hard", "hard"]
     assert tuesday.moves == (Move("hard", MI),)
     assert [limit.kind for limit in wednesday.wish_limits] == ["long"]
     # Einen Tag vorgezogen: am harten Tag Pause. Zwei Tage: dort locker.
