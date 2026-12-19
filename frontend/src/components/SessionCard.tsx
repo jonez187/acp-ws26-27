@@ -20,6 +20,9 @@ type Props = {
   reaction: Reaction | null
   canShorten: boolean
   onReact: (reaction: Reaction | null) => Promise<void>
+  /** Siehe DayReaction. */
+  shortRun: boolean | null
+  onShortRun: (chosen: boolean) => Promise<void>
   note: Note | null
   onNote: (text: string | null) => Promise<NoteOutcome>
   /** Übernimmt oder verwirft die Alternative der KI. Wirft, wenn das nicht ging. */
@@ -99,6 +102,8 @@ function SessionCard(props: Props) {
         day={dayLabel.toLowerCase()}
         canShorten={canShorten}
         onReact={onReact}
+        shortRun={props.shortRun}
+        onShortRun={props.onShortRun}
       />
 
       <CoachNote

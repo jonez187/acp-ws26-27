@@ -35,9 +35,12 @@ export type ProposalChoice = 'accept' | 'decline'
 /** Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so. */
 export type Reaction = 'fits' | 'less_time' | 'unwell'
 
-/** Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker. */
+/**
+ * Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker, short
+ * kurz und locker statt Pause nach einem harten oder langen Tag (US-30).
+ */
 export type Proposal = {
-  kind: 'make_up' | 'offer'
+  kind: 'make_up' | 'offer' | 'short'
   /** Nur beim Nachholen. */
   missed_day: string | null
   session: Session

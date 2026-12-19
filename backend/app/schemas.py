@@ -188,7 +188,8 @@ class RecommendationData(BaseModel):
 
 
 class ProposalData(BaseModel):
-    """Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker."""
+    """Vorschlag: make_up holt eine ausgefallene Einheit nach, offer ist hart statt locker,
+    short kurz und locker statt Pause nach einem harten oder langen Tag."""
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -55,7 +55,7 @@ RuleId = Literal[
     "unwell",
     "less_time",
 ]
-ProposalKind = Literal["make_up", "offer"]
+ProposalKind = Literal["make_up", "offer", "short"]
 ProposalChoice = Literal["accept", "decline"]
 # Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so.
 Reaction = Literal["fits", "less_time", "unwell"]
@@ -138,6 +138,7 @@ class Proposal:
     """Vorschlag, über den in der App entschieden wird.
 
     make_up: eine ausgefallene Einheit nachholen. offer: heute hart statt locker laufen.
+    short: nach einem harten oder langen Tag kurz und locker statt Pause (US-30).
     """
 
     kind: ProposalKind
@@ -252,13 +253,37 @@ def recommend(
     recommendation = _with_growth(situation, recommendation)
     recommendation = _with_wishes(situation, recommendation)
     if recommendation.rule == "day_after_hard_or_long" and recommendation.session == REST:
-        short = any(session.kind == "short" for session in recommendation.on_request)
-        if short:
-            fact = "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."
-            recommendation = replace(recommendation, facts=[*recommendation.facts, fact])
+        recommendation = _short_after(situation, recommendation, choice)
     if reaction == "less_time" and recommendation.session.kind != "rest":
         return _less_time(recommendation, situation.is_today)
     return recommendation
+
+
+def _short_after(
+    situation: Situation, recommendation: Recommendation, choice: ProposalChoice | None
+) -> Recommendation:
+    """Nach einem harten oder langen Tag erst einmal Pause, ein kurzer Lauf geht auf Wunsch.
+    Läuft die Person an diesem Wochentag sonst, lässt er sich direkt wählen (US-30).
+    Das gilt auch ohne festen Wochenrhythmus, es zählt nur dieser Wochentag."""
+    short = next((s for s in recommendation.on_request if s.kind == "short"), None)
+    if short is None:
+        return recommendation
+    can_choose = situation.rhythm.today != "off"
+    proposal = Proposal(kind="short", session=short, choice=choice) if can_choose else None
+    if proposal is None or choice != "accept":
+        fact = "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."
+        return replace(recommendation, facts=[*recommendation.facts, fact], proposal=proposal)
+    weekday = weekday_text(situation.history.day.weekday())
+    accepted = replace(
+        recommendation,
+        rule_text="am Tag davor hart oder lang gelaufen, kurzer Lauf gewählt",
+        session=short,
+        alternatives=[REST],
+        facts=[*recommendation.facts, f"{weekday}s läufst du meist, deshalb kurz und locker."],
+        proposal=proposal,
+    )
+    # Was auf Wunsch noch geht, richtet sich jetzt nach dem kurzen Lauf.
+    return _with_wishes(situation, accepted)
 
 
 # --- Steigerung für Halbmarathon und Marathon ---
@@ -958,7 +983,12 @@ def _offer(
     # Nach einer harten Einheit oder einer Entscheidung erst wieder nach dieser Zeit.
     if any(run.is_hard is not False for run in history.between(1, every)):
         return None
-    if any(1 <= (history.day - day).days <= every for day in decided_days):
+    # Über den kurzen Lauf nach einem harten oder langen Tag zu entscheiden zählt nicht (US-30).
+    if any(
+        1 <= (days := (history.day - day).days) <= every
+        and not any(history.is_demanding(run) for run in history.on(days + 1))
+        for day in decided_days
+    ):
         return None
     return Proposal(kind="offer", session=_hard_session(next_workout(history)), choice=choice)
 

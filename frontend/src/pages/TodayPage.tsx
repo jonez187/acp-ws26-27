@@ -45,6 +45,8 @@ function Content(props: ContentProps) {
     (id) => activities.find((activity) => activity.id === id) ?? [],
   )
   const dayLabel = content.day === content.today ? 'Heute' : 'Morgen'
+  // Der kurze Lauf statt der Pause ist nur eine Möglichkeit, er steht in der Empfehlung (US-30).
+  const isShortRun = proposal?.kind === 'short'
   // Welche Begründung zu dieser Empfehlung zu sehen war, für das Feedback.
   const [seen, setSeen] = useState<{ key: string; source: 'ai' | 'rules' } | null>(null)
   const key = content.recommendation_key
@@ -55,7 +57,7 @@ function Content(props: ContentProps) {
       <p className="today-date">{formatLongDay(content.today)}</p>
       <h1 className="headline">{content.headline}</h1>
 
-      {proposal && (
+      {proposal && !isShortRun && (
         <ProposalCard
           key={`proposal-${content.day}`}
           proposal={proposal}
@@ -72,6 +74,8 @@ function Content(props: ContentProps) {
         reaction={content.reaction}
         canShorten={content.can_shorten}
         onReact={onReact}
+        shortRun={isShortRun ? proposal.choice === 'accept' : null}
+        onShortRun={(chosen) => onDecide(chosen ? 'accept' : null)}
         note={content.note}
         onNote={onNote}
         onDecideAlternative={onDecideAlternative}

@@ -617,6 +617,42 @@ def test_no_second_long_run_after_a_long_day() -> None:
     assert result.rule == "day_after_hard_or_long"
 
 
+# --- Kurzer Lauf nach einem harten oder langen Tag (US-30) ---
+
+
+def test_short_run_is_proposed_on_a_usual_running_day() -> None:
+    """Mittwochs läuft die Person sonst, diesmal war der Dienstag hart."""
+    after_hard = {DI: (40, True)}
+    open_ = rhythm_advice(MI, extra=after_hard)
+    accepted = rhythm_advice(MI, extra=after_hard, choice="accept")
+    declined = rhythm_advice(MI, extra=after_hard, choice="decline")
+
+    assert (open_.rule, open_.session) == ("day_after_hard_or_long", REST)
+    assert open_.proposal
+    assert (open_.proposal.kind, open_.proposal.session.kind) == ("short", "short")
+    assert (accepted.rule, accepted.session) == ("day_after_hard_or_long", open_.proposal.session)
+    assert accepted.alternatives == [REST]
+    assert declined.session == REST
+    assert declined.proposal and declined.proposal.choice == "decline"
+
+
+def test_no_short_run_is_proposed_on_the_seventh_day_in_a_row() -> None:
+    every_day = {MI - timedelta(days=days): (30, False) for days in range(2, 7)}
+
+    result = rhythm_advice(MI, extra={**every_day, DI: (40, True)})
+    assert result.session == REST
+    assert result.proposal is None
+
+
+def test_deciding_on_the_short_run_does_not_delay_an_offer() -> None:
+    """Samstags lang, sonntags kurz: Über den Sonntag zu entscheiden hält das Angebot nicht auf."""
+    pattern = {**EASY_WEEK, 5: (80, False), 6: (40, False)}
+    sunday, monday = DI - timedelta(days=2), DI - timedelta(days=1)
+
+    assert offer_advice(pattern=pattern, decided_days=(sunday,)).proposal
+    assert offer_advice(pattern=pattern, decided_days=(monday,)).proposal is None
+
+
 # --- Vorgezogen ---
 
 
@@ -936,7 +972,9 @@ def test_no_offer_next_to_a_long_day() -> None:
 
     assert offer_advice(DI, pattern=pattern).proposal
     assert offer_advice(SA, pattern=pattern).proposal is None
-    assert offer_advice(MO, pattern={**pattern, 0: (50, False)}).proposal is None
+    # Nach dem langen Sonntag steht höchstens der kurze Lauf zur Wahl (US-30).
+    monday = offer_advice(MO, pattern={**pattern, 0: (50, False)}).proposal
+    assert monday is None or monday.kind == "short"
 
 
 def test_no_offer_the_day_after_a_long_day_even_if_it_was_moved() -> None:
