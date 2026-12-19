@@ -9,6 +9,10 @@ type Props = {
   canShorten: boolean
   /** Wirft, wenn die Rückmeldung nicht gespeichert werden konnte. */
   onReact: (reaction: Reaction | null) => Promise<void>
+  /** Ob statt der Pause der kurze Lauf gewählt ist (US-30). null: steht nicht zur Wahl. */
+  shortRun: boolean | null
+  /** Wirft wie onReact. */
+  onShortRun: (chosen: boolean) => Promise<void>
 }
 
 const ADJUSTMENTS: { reaction: 'less_time' | 'unwell'; label: string }[] = [
@@ -16,8 +20,12 @@ const ADJUSTMENTS: { reaction: 'less_time' | 'unwell'; label: string }[] = [
   { reaction: 'unwell', label: 'Fühl mich nicht gut' },
 ]
 
-/** Rückmeldung zur Empfehlung: passt so, weniger Zeit oder nicht gut. */
-function DayReaction({ reaction, day, canShorten, onReact }: Props) {
+/**
+ * Rückmeldung zur Empfehlung: passt so, weniger Zeit oder nicht gut. Nach einem harten oder
+ * langen Tag geht statt der Pause auch ein kurzer Lauf.
+ */
+function DayReaction(props: Props) {
+  const { reaction, day, canShorten, onReact, shortRun, onShortRun } = props
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'error'>('idle')
   const changeButton = useRef<HTMLButtonElement>(null)
   const fitsButton = useRef<HTMLButtonElement>(null)
@@ -32,18 +40,24 @@ function DayReaction({ reaction, day, canShorten, onReact }: Props) {
     else if (reaction === null) fitsButton.current?.focus()
   }, [reaction])
 
-  async function react(next: Reaction | null) {
+  async function save(change: () => Promise<void>) {
     // Nicht über disabled gesperrt: Ein gesperrter Knopf verliert den Fokus.
     if (saving) return
     setSaveState('saving')
-    changedHere.current = true
     try {
-      await onReact(next)
+      await change()
       setSaveState('idle')
     } catch {
       changedHere.current = false
       setSaveState('error')
     }
+  }
+
+  function react(next: Reaction | null) {
+    return save(() => {
+      changedHere.current = true
+      return onReact(next)
+    })
   }
 
   return (
@@ -72,6 +86,16 @@ function DayReaction({ reaction, day, canShorten, onReact }: Props) {
               onClick={() => void react('fits')}
             >
               Passt
+            </button>
+          )}
+          {shortRun !== null && (
+            <button
+              type="button"
+              className="reaction-button"
+              aria-disabled={saving}
+              onClick={() => void save(() => onShortRun(!shortRun))}
+            >
+              {shortRun ? 'Doch Pause' : 'Lieber kurz laufen'}
             </button>
           )}
           {ADJUSTMENTS.filter((item) => item.reaction !== 'less_time' || canShorten).map(
