@@ -20,7 +20,7 @@ from app.coach.training import (
     kind_seen_after,
     session_ids,
 )
-from app.coach.zones import run_zone_seconds
+from app.coach.zones import Zones, run_zone_seconds
 from app.database import SessionDep
 from app.models import (
     PROFILE_ID,
@@ -30,7 +30,7 @@ from app.models import (
     PlannedWorkout,
     Profile,
 )
-from app.routers.profile import max_hr_of, zones_data, zones_of
+from app.routers.profile import zones_data, zones_of
 from app.schemas import (
     ActivityData,
     ActivityDetailData,
@@ -77,7 +77,7 @@ async def import_activity_file(
 @router.get("")
 def read_activities(session: SessionDep, now: NowDep) -> list[ActivityData]:
     """Alle gespeicherten Läufe, die neuesten zuerst, mit ihrer Einheit (US-32)."""
-    activities, runs = _classified(session, now)
+    activities, runs, _ = _classified(session, now)
     ids = session_ids(runs, activities)
     return [
         _with_session(activity, ids)
@@ -85,16 +85,16 @@ def read_activities(session: SessionDep, now: NowDep) -> list[ActivityData]:
     ]
 
 
-def _classified(session: Session, now: datetime) -> tuple[list[Activity], list[Run]]:
-    """Alle Läufe, eingeordnet wie auf "Heute"."""
+def _classified(session: Session, now: datetime) -> tuple[list[Activity], list[Run], Zones | None]:
+    """Alle Läufe, eingeordnet wie auf "Heute", mit den geltenden Pulszonen."""
     profile = session.get(Profile, PROFILE_ID)
     planned = {
         stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
         for stored in session.scalars(select(PlannedWorkout))
     }
     activities = list(session.scalars(select(Activity)))
-    max_hr = max_hr_of(profile, activities, now)
-    return activities, classify_runs(activities, max_hr, None, planned)
+    zones = zones_of(profile, activities, now)
+    return activities, classify_runs(activities, zones, None, planned), zones
 
 
 def _with_session(activity: Activity, ids: dict[int, int]) -> ActivityData:
@@ -112,8 +112,7 @@ def read_activity(activity_id: int, session: SessionDep, now: NowDep) -> Activit
     detail = build_detail(record.data if record else None)
 
     # Eingeordnet wie auf "Heute", vom Tag danach aus gesehen.
-    stored, runs = _classified(session, now)
-    zones = zones_of(session.get(Profile, PROFILE_ID), stored, now)
+    stored, runs, zones = _classified(session, now)
     run = next(run for run in runs if run.id == activity_id)
     ids = session_ids(runs, stored)
     by_id = {item.id: item for item in stored}

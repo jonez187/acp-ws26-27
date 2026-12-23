@@ -1,6 +1,6 @@
 """Einordnung der Läufe als hart, lang, locker oder unklar (US-09)."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -17,6 +17,7 @@ from app.coach.training import (
     classify_runs,
     measured_max_hr,
 )
+from app.coach.zones import Zones, current_zones
 
 START = datetime(2026, 11, 2, 8, 0, tzinfo=timezone.utc)
 DAY = date(2026, 12, 1)
@@ -147,20 +148,92 @@ def effort(
     }
 
 
-def is_hard(run: FakeRun, max_hr: int | None = 200) -> bool | None:
-    return classify_runs([run], max_hr, timezone.utc)[-1].is_hard
+# Maximaler Puls 200 aus dem Profil: Zone 4 von 165 bis 180, hart über 172.
+ZONES = current_zones(None, None, 200)
+
+
+def is_hard(run: FakeRun) -> bool | None:
+    return classify_runs([run], ZONES, timezone.utc)[-1].is_hard
+
+
+def estimated_zones(runs: list[FakeRun]) -> Zones | None:
+    return current_zones(None, None, measured_max_hr(runs), is_uncertain=True)
 
 
 @pytest.mark.parametrize(
     ("high_seconds", "expected"), [(149, False), (150, True)]
 )
 def test_hard_from_15_percent_above_the_limit(high_seconds: float, expected: bool) -> None:
-    assert is_hard(FakeRun(effort=effort({171: high_seconds, 140: 1000 - high_seconds}))) is expected
+    assert is_hard(FakeRun(effort=effort({173: high_seconds, 140: 1000 - high_seconds}))) is expected
 
 
-def test_exactly_85_percent_of_max_is_not_above_the_limit() -> None:
-    assert is_hard(FakeRun(effort=effort({170: 1000}))) is False
-    assert is_hard(FakeRun(effort=effort({171: 1000}))) is True
+def test_only_the_upper_half_of_zone_4_and_zone_5_count_as_hard() -> None:
+    assert is_hard(FakeRun(effort=effort({172: 1000}))) is False
+    assert is_hard(FakeRun(effort=effort({173: 1000}))) is True
+
+    # Eigene Zonen gelten statt der Prozente, hier hart über 165.
+    own = current_zones([110, 140, 160, 170], "custom", 200)
+    run = FakeRun(effort=effort({166: 1000}))
+    assert classify_runs([run], own, timezone.utc)[0].is_hard is True
+
+
+def test_with_estimated_zones_the_own_usual_heart_rate_counts_too() -> None:
+    """US-34: Die Formel ergibt 200, wirklich sind es 180. Ein Tempolauf mit 160 ist dann hart."""
+    easy = [
+        FakeRun(START + timedelta(days=day), effort=effort({130: 2400}), id=day) for day in range(4)
+    ]
+    tempo = FakeRun(START + timedelta(days=5), effort=effort({130: 1200, 160: 1200}), id=5)
+    too_high = current_zones(None, None, 200, is_uncertain=True)
+
+    def hard(zones: Zones | None) -> list[int]:
+        return [run.id for run in classify_runs([*easy, tempo], zones, timezone.utc) if run.is_hard]
+
+    # Mittel aus 172 und 1,12 × 130.
+    assert hard(too_high) == [5]
+    # Einem eingetragenen Wert vertraut der Coach. Ganz ohne Zonen zählt nur der übliche Puls.
+    assert hard(ZONES) == []
+    assert hard(None) == [5]
+
+
+def test_only_runs_harder_than_the_own_others_are_hard_training() -> None:
+    """US-34: Wer immer mit hohem Puls läuft, strengt sich an, trainiert aber nicht gezielt hart."""
+
+    def judged(easy_hr: int, thursday_hr: int) -> list[tuple[bool | None, bool]]:
+        runs = [
+            FakeRun(
+                START + timedelta(days=7 * week + day),
+                effort=effort({hr: 1800}),
+                id=10 * week + day,
+            )
+            for week in range(3)
+            for day, hr in ((1, easy_hr), (3, thursday_hr), (5, easy_hr))
+        ]
+        found = classify_runs(runs, ZONES, timezone.utc)
+        return [(run.is_hard, run.is_hard_training) for run in found if run.id % 10 == 3]
+
+    # Ein harter Dauerlauf zählt auch ohne Intervalle, schon beim ersten Mal.
+    assert judged(140, 175) == [(True, True)] * 3
+    assert judged(174, 176) == [(True, False)] * 3
+
+
+@pytest.mark.parametrize(
+    ("work_s", "work_hr", "uncertain", "focus"),
+    [
+        (240, 175, False, "threshold"),  # Schwelle trotz kurzer Abschnitte
+        (360, 185, False, "vo2max"),
+        (120, 175, False, None),  # Der Puls hinkt hinterher.
+        (240, 160, False, None),  # Unter Zone 4 sagt er nichts.
+        (240, 175, True, None),
+    ],
+)
+def test_heart_rate_shows_the_kind_of_intervals(
+    work_s: int, work_hr: int, uncertain: bool, focus: str | None
+) -> None:
+    found = {"count": 4, "work_s": work_s, "rest_s": 120}
+    run = FakeRun(effort={**effort({150: 1000}), "intervals": found, "work_hr": work_hr})
+    zones = current_zones(None, None, 200, uncertain)
+
+    assert classify_runs([run], zones, timezone.utc)[0].focus == focus
 
 
 @pytest.mark.parametrize(("measured", "expected"), [(1000, True), (1001, None)])
@@ -175,9 +248,9 @@ def test_without_max_hr_the_highest_measured_value_counts() -> None:
         for day in (1, 2)
     ]
 
-    runs = classify_runs([*easy, hard], None, timezone.utc)
+    runs = classify_runs([*easy, hard], estimated_zones([*easy, hard]), timezone.utc)
 
-    # 85 % von 190 sind 161,5.
+    # Mitte von Zone 4 bei 190 sind 163,5.
     assert [(run.id, run.is_hard) for run in runs] == [(1, True), (2, False), (3, False)]
 
 
@@ -187,7 +260,9 @@ def test_runner_who_never_runs_hard_is_not_classified_by_own_maximum() -> None:
         FakeRun(START + timedelta(days=day), effort=effort({158: 20, 143: 980})) for day in range(3)
     ]
 
-    assert [run.is_hard for run in classify_runs(runs, None, timezone.utc)] == [None] * 3
+    assert [run.is_hard for run in classify_runs(runs, estimated_zones(runs), timezone.utc)] == [
+        None
+    ] * 3
 
 
 @pytest.mark.parametrize(("highest", "expected"), [(167, None), (168, 168)])
@@ -204,14 +279,15 @@ def test_max_hr_from_profile_has_priority() -> None:
     hard = FakeRun(START, effort=effort({190: 20, 165: 980}))
     easy = [FakeRun(START - timedelta(days=day), effort=effort({140: 1000})) for day in (1, 2)]
 
-    assert classify_runs([*easy, hard], None, timezone.utc)[-1].is_hard is True
-    assert classify_runs([*easy, hard], 200, timezone.utc)[-1].is_hard is False
+    runs = [*easy, hard]
+    assert classify_runs(runs, estimated_zones(runs), timezone.utc)[-1].is_hard is True
+    assert classify_runs([*easy, hard], ZONES, timezone.utc)[-1].is_hard is False
 
 
 def test_intervals_are_hard_whatever_the_heart_rate_says() -> None:
     run = FakeRun(effort={**effort({120: 1000}), "intervals": {"count": 4, "work_s": 240, "rest_s": 180}})
 
-    classified = classify_runs([run], 200, timezone.utc)[0]
+    classified = classify_runs([run], ZONES, timezone.utc)[0]
 
     assert classified.is_hard is True
     assert classified.intervals == Intervals(4, 240, 180)
@@ -224,6 +300,17 @@ def test_effort_contains_the_intervals_of_the_laps() -> None:
 
     assert found["intervals"] == {"count": 2, "work_s": 240, "rest_s": 180}
     assert effort_from_details(details(steady(10)))["intervals"] is None
+
+
+def test_effort_contains_the_heart_rate_at_the_end_of_the_fast_laps() -> None:
+    laps = [Lap(0, 600, 1700), Lap(600, 240, 1000), Lap(840, 180, 450), Lap(1020, 240, 1000)]
+    # In der ersten Hälfte der schnellen Runden steigt der Puls noch.
+    points = [
+        replace(point, hr=180 if 720 <= point.time_s <= 840 or point.time_s >= 1140 else 150)
+        for point in steady(1260)
+    ]
+
+    assert effort_from_details(ActivityDetails(points=points, laps=laps).to_json())["work_hr"] == 180
 
 
 @pytest.mark.parametrize(
@@ -260,11 +347,11 @@ def last_is_hard(runs: list[FakeRun]) -> bool | None:
     return classify_runs(runs, None, timezone.utc)[-1].is_hard
 
 
-@pytest.mark.parametrize(("best_pace", "expected"), [(360, True)])
+@pytest.mark.parametrize(("best_pace", "expected"), [(328, True), (330, False)])
 def test_without_heart_rate_the_fastest_two_minutes_count(
     best_pace: float, expected: bool
 ) -> None:
-    # Der Median ist 400, 10 % schneller sind 360.
+    # Der Median ist 400, 18 % schneller sind 328.
     assert last_is_hard(pace_runs(420, 380, 400, best_pace=best_pace)) is expected
 
 
@@ -286,7 +373,7 @@ def test_only_the_28_days_up_to_the_run_are_compared(
 
 
 def test_later_runs_do_not_change_the_comparison() -> None:
-    runs = pace_runs(400, 400, 400, best_pace=350)
+    runs = pace_runs(400, 400, 400, best_pace=320)
     later = [FakeRun(START + timedelta(days=10 + day), 300, effort(), id=9) for day in range(9)]
 
     assert classify_runs(runs + later, None, timezone.utc)[2].is_hard is True
@@ -296,7 +383,7 @@ def test_heart_rate_has_priority_over_pace() -> None:
     runs = pace_runs(400, 400, 400, best_pace=300)
     runs[-1].effort = effort({140: 1000}, best_pace=300)
 
-    assert classify_runs(runs, 200, timezone.utc)[-1].is_hard is False
+    assert classify_runs(runs, ZONES, timezone.utc)[-1].is_hard is False
 
 
 def test_run_without_measuring_points_is_unknown() -> None:
@@ -467,10 +554,10 @@ def test_planned_intervals_count_for_hard_runs_without_laps() -> None:
         START, effort={**effort({190: 1000}), "intervals": {"count": 4, "work_s": 240, "rest_s": 180}}
     )
 
-    assert classify_runs([hard], 200, timezone.utc, planned)[0].intervals == Intervals(3, 480, 120)
-    assert classify_runs([easy], 200, timezone.utc, planned)[0].intervals is None
-    assert classify_runs([detected], 200, timezone.utc, planned)[0].intervals == Intervals(4, 240, 180)
-    assert classify_runs([hard], 200, timezone.utc)[0].intervals is None
+    assert classify_runs([hard], ZONES, timezone.utc, planned)[0].intervals == Intervals(3, 480, 120)
+    assert classify_runs([easy], ZONES, timezone.utc, planned)[0].intervals is None
+    assert classify_runs([detected], ZONES, timezone.utc, planned)[0].intervals == Intervals(4, 240, 180)
+    assert classify_runs([hard], ZONES, timezone.utc)[0].intervals is None
 
 
 

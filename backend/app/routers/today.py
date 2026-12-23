@@ -30,7 +30,7 @@ from app.models import (
     Profile,
 )
 from app.routers.ai import AiClientDep, has_note_consent, is_enabled
-from app.routers.profile import max_hr_of
+from app.routers.profile import zones_of
 from app.clock import get_now
 from app.schemas import (
     ActivityData,
@@ -350,7 +350,7 @@ def _load(
     )
     today = build_today(
         profile.goal,
-        max_hr_of(profile, list(activities.values()), now),
+        zones_of(profile, list(activities.values()), now),
         activities.values(),
         now,
         choices=choices,

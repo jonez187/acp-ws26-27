@@ -251,6 +251,7 @@ def recommend(
     elif proposal:
         recommendation = replace(recommendation, proposal=proposal)
     recommendation = _with_growth(situation, recommendation)
+    recommendation = _with_high_pulse(situation, recommendation)
     recommendation = _with_wishes(situation, recommendation)
     if recommendation.rule == "day_after_hard_or_long" and recommendation.session == REST:
         recommendation = _short_after(situation, recommendation, choice)
@@ -313,6 +314,22 @@ def _with_growth(situation: Situation, recommendation: Recommendation) -> Recomm
     # Höchstens vier Punkte.
     facts = [*recommendation.facts, fact][:4]
     return replace(recommendation, session=session, facts=facts)
+
+
+# --- Hoher Puls beim gewöhnlichen Laufen (US-34) ---
+
+
+def _with_high_pulse(situation: Situation, recommendation: Recommendation) -> Recommendation:
+    """Ein Rat, wenn die meisten Läufe hart waren, ohne sich von den übrigen abzuheben."""
+    if recommendation.session.kind not in ("short", "easy", "long"):
+        return recommendation
+    runs = situation.history.recent
+    strenuous = [run for run in runs if run.is_hard and not run.is_hard_training]
+    if len(strenuous) * 2 <= len(runs):
+        return recommendation
+    fact = "Dein Puls ist bei den meisten Läufen hoch. Lauf langsamer oder mach Gehpausen."
+    # Höchstens vier Punkte.
+    return replace(recommendation, facts=[*recommendation.facts[:3], fact])
 
 
 # --- Auf Wunsch (US-15, US-27) ---
@@ -837,14 +854,16 @@ def _rhythm_long(situation: Situation) -> Recommendation | None:
 def _rhythm_easy(situation: Situation) -> Recommendation | None:
     if situation.habit != "easy":
         return None
-    history = situation.history
+    history, runs = situation.history, _habit_runs(situation, "easy")
+    # Als hart markierte Läufe passen nicht zu "locker" (US-34).
+    day = "gewöhnlicher Lauftag" if any(run.is_hard for run in runs) else "lockerer Tag"
     return Recommendation(
         rule="rhythm_easy",
-        rule_text="in deinem Rhythmus ein lockerer Tag",
+        rule_text=f"in deinem Rhythmus ein {day}",
         session=_easy_session(history),
         alternatives=_easier(history),
         facts=[_habit_fact(situation, "easy"), _usual_fact(history)],
-        used_runs=_habit_runs(situation, "easy"),
+        used_runs=runs,
     )
 
 
@@ -1196,8 +1215,12 @@ def for_wish(recommendation: Recommendation, history: History, session: Session)
 def _habit_fact(situation: Situation, kind: Habit) -> str:
     names = {"hard": "hart", "long": "lang", "easy": "locker"}
     weekday = weekday_text(situation.history.day.weekday())
-    days = sorted(_days(_habit_runs(situation, kind)))
-    return f"{weekday}s meist {names[kind]}: {dates_text(days)}"
+    runs = _habit_runs(situation, kind)
+    name = names[kind]
+    if kind == "easy" and any(run.is_hard for run in runs):
+        # Wie in _rhythm_easy.
+        name = "ein gewöhnlicher Lauf"
+    return f"{weekday}s meist {name}: {dates_text(sorted(_days(runs)))}"
 
 
 def _last_hard_fact(history: History) -> str:

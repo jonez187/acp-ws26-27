@@ -9,10 +9,10 @@ jedem Aufruf gelesen werden müssen.
 from collections import defaultdict
 from typing import Any
 
-from app.activity_import.intervals import find_intervals
+from app.activity_import.intervals import find_intervals, group_laps
 
 # Erhöhen, wenn sich die Werte ändern. Dann werden sie für alle Läufe neu berechnet.
-EFFORT_VERSION = 2
+EFFORT_VERSION = 3
 
 # Dauer des schnellsten Abschnitts. Durch Lücken in der Aufzeichnung kann er etwas
 # länger werden, aber nicht beliebig.
@@ -43,7 +43,26 @@ def effort_from_details(data: dict[str, Any]) -> dict[str, Any]:
         "hr_seconds": {str(hr): round(hr_seconds[hr], 1) for hr in sorted(hr_seconds)},
         "best_pace_s_per_km": _best_pace(times, data["distance_m"]),
         "intervals": find_intervals(data["laps"]),
+        "work_hr": _work_hr(data),
     }
+
+
+def _work_hr(data: dict[str, Any]) -> int | None:
+    """Mittlerer Puls in der zweiten Hälfte der letzten beiden schnellen Abschnitte (US-34).
+
+    Davor steigt er noch: Er folgt der Belastung mit Verzögerung und bei den ersten
+    Abschnitten langsamer. Deshalb sagt erst das Ende, ob es Schwelle oder VO2max war.
+    """
+    work = [laps for is_fast, laps in group_laps(data["laps"]) or [] if is_fast]
+    found: list[float] = []
+    for laps in work[-2:]:
+        begin, end = laps[0]["start_s"], laps[-1]["start_s"] + laps[-1]["moving_time_s"]
+        found += [
+            hr
+            for time, hr in zip(data["time_s"], data["hr"])
+            if hr and (begin + end) / 2 <= time <= end
+        ]
+    return round(sum(found) / len(found)) if found else None
 
 
 def _best_pace(times: list[float], distances: list[float | None]) -> float | None:

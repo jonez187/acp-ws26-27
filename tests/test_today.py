@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, text
 
 from activity_files import make_fit, make_gpx
 from app.coach.today import Today, build_today
+from app.coach.zones import current_zones
 from app.main import create_app
 from app.clock import get_now
 
@@ -20,6 +21,7 @@ from app.clock import get_now
 NOW = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 2)
 GOAL = "half_marathon"
+ZONES = current_zones(None, None, 200)
 PROFILE = {"goal": GOAL}
 
 
@@ -52,13 +54,13 @@ OLDER = [run(days) for days in OLDER_DAYS]
 
 
 def build(*runs: FakeRun, now: datetime = NOW, tz: timezone = timezone.utc) -> Today:
-    today = build_today(GOAL, 200, runs, now, tz)
+    today = build_today(GOAL, ZONES, runs, now, tz)
     assert today
     return today
 
 
 def test_without_runs_there_is_nothing_to_show() -> None:
-    assert build_today(GOAL, 200, [], NOW, timezone.utc) is None
+    assert build_today(GOAL, ZONES, [], NOW, timezone.utc) is None
 
 
 def test_recommendation_is_for_today() -> None:
@@ -84,7 +86,7 @@ def test_runs_in_the_future_are_ignored() -> None:
 
 
 def test_only_future_runs_count_as_none() -> None:
-    assert build_today(GOAL, 200, [run(-1)], NOW, timezone.utc) is None
+    assert build_today(GOAL, ZONES, [run(-1)], NOW, timezone.utc) is None
 
 
 def test_today_is_the_local_day() -> None:
@@ -173,7 +175,7 @@ def test_preview_without_rhythm_and_if_unwell() -> None:
     assert build(run(1), run(3)).recommendation.rule == "too_little_data"
     assert build(run(1), run(3)).preview == []
     # Heute Ruhetag, die Tage danach wie sonst.
-    unwell = build_today(GOAL, 200, RHYTHM, NOW, timezone.utc, reactions={TODAY: "unwell"})
+    unwell = build_today(GOAL, ZONES, RHYTHM, NOW, timezone.utc, reactions={TODAY: "unwell"})
     assert unwell and unwell.preview == build(*RHYTHM).preview
 
 
@@ -362,10 +364,11 @@ def test_effort_of_earlier_versions_is_calculated_again(
         with engine.connect() as connection:
             stored = connection.execute(text("SELECT effort FROM activity")).scalar_one()
         assert json.loads(stored) == {
-            "version": 2,
+            "version": 3,
             "measured_s": 10,
             "hr_seconds": {"150": 10},
             "intervals": None,
+            "work_hr": None,
             "best_pace_s_per_km": None,
         }
     engine.dispose()

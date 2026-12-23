@@ -27,6 +27,16 @@ class Zones:
     # Obergrenze von Zone 5, nur für die Anzeige.
     max_hr: int
     source: ZoneSource
+    # Der maximale Puls dahinter ist selbst nur geschätzt, aus Alter oder Läufen.
+    is_uncertain: bool = False
+
+    @property
+    def hard_from(self) -> float:
+        """Mitte von Zone 4, etwa 85 % des maximalen Pulses. Darüber ist ein Lauf hart (US-34).
+
+        Der Anfang von Zone 4 wäre zu niedrig: Bei vielen kommen auch lockere Läufe dorthin.
+        """
+        return (self.upper[2] + self.upper[3]) / 2
 
     def zone_of(self, hr: float) -> int:
         """0 bis 4 für Zone 1 bis 5. Alles unter Zone 1, etwa beim Gehen, zählt zu Zone 1."""
@@ -60,10 +70,12 @@ def current_zones(
     stored: Sequence[int] | None,
     source: str | None,
     max_hr: int | None,
+    is_uncertain: bool = False,
 ) -> Zones | None:
     """Die geltenden Zonen. None, wenn es weder eigene Zonen noch einen maximalen Puls gibt.
 
     max_hr: aus dem Profil oder geschätzt, siehe training.estimated_max_hr.
+    is_uncertain: ob max_hr geschätzt ist.
     """
     if stored and source in ("custom", "garmin") and is_valid(stored, None):
         upper = (stored[0], stored[1], stored[2], stored[3])
@@ -71,7 +83,7 @@ def current_zones(
         return Zones(upper, max(max_hr or 0, upper[-1] + 1), kind)
     if max_hr is None:
         return None
-    return Zones(estimate(max_hr), max_hr, "estimate")
+    return Zones(estimate(max_hr), max_hr, "estimate", is_uncertain)
 
 
 def run_zone_seconds(zones: Zones | None, run: StoredRun) -> list[float] | None:

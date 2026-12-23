@@ -119,10 +119,16 @@ class Rhythm:
         return "mixed"
 
     def _kind(self, runs: list[Run]) -> Literal["hard", "long", "easy"]:
-        kinds = {self.history.kind(run) for run in runs}
+        kinds = {self._kind_of_training(run) for run in runs}
         kind = next(candidate for candidate in _BY_EFFORT if candidate in kinds)
         # Was sich nicht einordnen lässt, gilt hier als locker. Das ist vorsichtiger.
         return "easy" if kind == "unknown" else kind
+
+    def _kind_of_training(self, run: Run) -> RunKind:
+        # Ein hoher Puls beim gewöhnlichen Laufen ist keine Gewohnheit, hart zu trainieren.
+        if run.is_hard and not run.is_hard_training:
+            return "long" if self.history.is_long(run) else "easy"
+        return self.history.kind(run)
 
     def _is_habit(self, kind: DemandingKind, days_before: int) -> bool:
         return self.after(-days_before) == kind
