@@ -93,6 +93,7 @@ function ProfilePage() {
     const base: Profile = {
       goal: profile?.goal ?? '10k',
       max_hr: profile?.max_hr ?? null,
+      birth_year: profile?.birth_year ?? null,
       hr_zones: profile?.hr_zones ?? null,
       hr_zones_source: profile?.hr_zones_source ?? null,
     }
@@ -164,8 +165,8 @@ function ProfilePage() {
                   <h2 id="zones-why-heading">Wofür die Zonen sind</h2>
                   <h3>Maximaler Puls</h3>
                   <p>
-                    Damit erkennt der Coach harte Läufe genauer. Ohne Angabe nimmt er den höchsten
-                    Wert aus deinen Läufen.
+                    Damit erkennt der Coach harte Läufe genauer. Kennst du ihn nicht, reicht dein
+                    Geburtsjahr für eine Schätzung. Die liegt oft 10 Schläge daneben.
                   </p>
                   <h3>Zonen</h3>
                   <p>

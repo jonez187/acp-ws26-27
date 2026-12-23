@@ -214,7 +214,7 @@ def _take_zones(
     if 120 <= max_hr <= 230:
         profile.max_hr = max_hr
     session.commit()
-    return profile_view(session, profile)
+    return profile_view(session, profile, now)
 
 
 def _zones_in(activity_id: int, content: bytes) -> tuple[list[int], int] | None:

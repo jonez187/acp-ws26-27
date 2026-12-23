@@ -54,8 +54,10 @@ class Profile(Base):
     # Spalten bleiben, weil sie in vorhandenen Datenbanken ausgefüllt sein müssen.
     experience_level: Mapped[str] = mapped_column(default="intermediate")
     running_days: Mapped[int] = mapped_column(default=4)
-    # None: Es gilt der höchste gemessene Wert.
+    # None: geschätzt aus Geburtsjahr und Läufen.
     max_hr: Mapped[int | None]
+    # Freiwillig, nur zum Schätzen des maximalen Pulses (US-35).
+    birth_year: Mapped[int | None] = mapped_column(default=None)
     # Obergrenzen der Pulszonen 1 bis 4 (US-22). None: geschätzt aus dem maximalen Puls.
     hr_zones: Mapped[list[int] | None] = mapped_column(JSON(none_as_null=True), default=None)
     # custom: selbst eingetragen, garmin: von Garmin übernommen.

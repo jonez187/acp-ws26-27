@@ -18,7 +18,7 @@ from app.coach.zones import Zones, run_zone_seconds
 from app.database import SessionDep
 from app.models import PROFILE_ID, Activity, PlannedWorkout, Profile
 from app.progress import build_weeks
-from app.routers.profile import zones_data, zones_of
+from app.routers.profile import max_hr_of, zones_data, zones_of
 from app.schemas import ActivityData, ProgressData, ProgressRunData, ProgressWeekData
 
 router = APIRouter(prefix="/api/progress", tags=["progress"])
@@ -33,14 +33,14 @@ def read_progress(session: SessionDep, now: Annotated[datetime, Depends(get_now)
         stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
         for stored in session.scalars(select(PlannedWorkout))
     }
-    runs = classify_runs(activities, profile.max_hr if profile else None, None, planned)
+    runs = classify_runs(activities, max_hr_of(profile, activities, now), None, planned)
     # Jede Aufzeichnung für sich, gemessen an den Einheiten wie auf "Heute" (US-32).
     sessions = as_sessions(runs, activities)
     kinds = {run.id: kind_seen_after(run, sessions) for run in runs}
     ids = session_ids(runs, activities)
     session_kinds = {run.id: kind_seen_after(run, sessions) for run in sessions}
     weeks = build_weeks(activities, now)
-    zones = zones_of(profile, list(activities))
+    zones = zones_of(profile, activities, now)
     return ProgressData(
         today=now.astimezone().date(),
         zones=zones_data(zones),

@@ -73,6 +73,8 @@ def test_profile_without_goal_is_rejected(client: TestClient) -> None:
         ("max_hr", 119),
         ("max_hr", 231),
         ("max_hr", "190"),
+        ("birth_year", 1899),
+        ("birth_year", 2100),
     ],
 )
 def test_invalid_value_does_not_overwrite_profile(

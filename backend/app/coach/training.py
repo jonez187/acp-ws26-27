@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 from functools import cached_property
+from math import floor
 from statistics import median, quantiles
 from typing import Any, Literal, Protocol
 
@@ -24,6 +25,10 @@ MAX_HR_MIN_SECONDS = 10
 # Wer nie hart läuft, erreicht sein Maximum nicht. Der höchste gemessene Wert gilt nur,
 # wenn er deutlich über dem üblichen Puls liegt. Sonst wäre jeder Lauf hart.
 MAX_HR_OVER_USUAL = 1.2
+# Maximaler Puls nach dem Alter: 208 - 0,7 * Alter. Einzelne Personen liegen oft 10 Schläge
+# daneben.
+MAX_HR_AT_BIRTH = 208
+MAX_HR_PER_YEAR = 0.7
 
 # Hart ohne Puls: Die schnellsten 2 Minuten sind so viel schneller als die mittlere
 # Pace der letzten Wochen. Dafür braucht es genug Läufe.
@@ -91,25 +96,44 @@ class Run:
         return max(len(self.part_ids), 1)
 
 
-def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
-    """Höchste gehaltene Herzfrequenz. None, wenn sie kaum über dem üblichen Puls liegt."""
+def highest_hr(runs: Iterable[StoredRun]) -> int | None:
+    """Höchste gehaltene Herzfrequenz aller Läufe. None ohne Puls."""
     highest: int | None = None
-    averages = []
     for run in runs:
-        per_hr = hr_seconds(run)
-        total = sum(per_hr.values())
-        if not total:
-            continue
-        averages.append(sum(hr * duration for hr, duration in per_hr.items()) / total)
         seconds = 0.0
-        for hr, duration in sorted(per_hr.items(), reverse=True):
+        for hr, duration in sorted(hr_seconds(run).items(), reverse=True):
             seconds += duration
             if seconds >= MAX_HR_MIN_SECONDS:
                 highest = max(highest or 0, hr)
                 break
+    return highest
+
+
+def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
+    """Höchste gehaltene Herzfrequenz. None, wenn sie kaum über dem üblichen Puls liegt."""
+    runs = list(runs)
+    averages = [
+        sum(hr * duration for hr, duration in per_hr.items()) / total
+        for per_hr in map(hr_seconds, runs)
+        if (total := sum(per_hr.values()))
+    ]
+    highest = highest_hr(runs)
     if highest is None or highest < MAX_HR_OVER_USUAL * median(averages):
         return None
     return highest
+
+
+def estimated_max_hr(runs: Iterable[StoredRun], age: int | None) -> int | None:
+    """Maximaler Puls ohne Angabe im Profil (US-35).
+
+    Mit Alter gilt der höhere Wert aus Formel und Läufen: Der wahre Wert liegt nie unter dem
+    gemessenen, bei lockeren Läufen aber oft weit darüber. Ohne Alter zählen nur die Läufe.
+    """
+    if age is None:
+        return measured_max_hr(runs)
+    # Aufgerundet ab ,5 wie in der Oberfläche.
+    by_age = floor(MAX_HR_AT_BIRTH - MAX_HR_PER_YEAR * age + 0.5)
+    return max(by_age, highest_hr(runs) or 0)
 
 
 def classify_runs(
