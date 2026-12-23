@@ -4,22 +4,35 @@ Alle Schwellenwerte sind Heuristiken und nicht wissenschaftlich validiert. Sie s
 im Wiki auf der Seite "Trainingslogik".
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 from functools import cached_property
 from math import floor
 from statistics import median, quantiles
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from app.coach.zones import Zones
 
 RunKind = Literal["hard", "long", "easy", "unknown"]
+Focus = Literal["threshold", "vo2max"]
 
-# Hart mit Puls: Mindestens dieser Anteil der Zeit liegt über diesem Anteil der
-# maximalen Herzfrequenz. 85 % entsprechen etwa der Schwelle. Dafür muss der Puls für
-# genug Zeit vorliegen.
-HARD_HR_LIMIT = 0.85
+# Hart mit Puls: Mindestens dieser Anteil der Zeit liegt über der Mitte von Zone 4 (US-34).
+# Dafür muss der Puls für genug Zeit vorliegen.
 HARD_HR_SHARE = 0.15
 MIN_HR_COVERAGE = 0.5
+# Sind die Zonen nur geschätzt, zählt auch der eigene übliche Puls: So weit darüber ist es
+# anstrengend. Üblich ist der mittlere Puls der ruhigeren Hälfte der Läufe aus so vielen Tagen.
+# Kürzere Aufzeichnungen sind oft nur Ein- oder Auslaufen.
+HARD_OVER_USUAL = 1.12
+# So weit über dem üblichen Puls hebt sich ein harter Lauf von den übrigen ab.
+STANDS_OUT_OVER_USUAL = 1.10
+USUAL_HR_DAYS = 56
+USUAL_HR_MIN_RUNS = 4
+USUAL_HR_MIN_SECONDS = 15 * 60
+# Erst nach etwa so langer Belastung zeigt der Puls, wie hart ein Abschnitt ist.
+FOCUS_MIN_WORK_S = 180
 # Einzelne Ausreißer des Sensors sollen nicht als maximale Herzfrequenz gelten.
 MAX_HR_MIN_SECONDS = 10
 # Wer nie hart läuft, erreicht sein Maximum nicht. Der höchste gemessene Wert gilt nur,
@@ -31,8 +44,9 @@ MAX_HR_AT_BIRTH = 208
 MAX_HR_PER_YEAR = 0.7
 
 # Hart ohne Puls: Die schnellsten 2 Minuten sind so viel schneller als die mittlere
-# Pace der letzten Wochen. Dafür braucht es genug Läufe.
-HARD_PACE_FACTOR = 0.9
+# Pace der letzten Wochen. Dafür braucht es genug Läufe. In lockeren Läufen sind sie durch
+# Gefälle oder einen Endspurt oft gut 10 % schneller.
+HARD_PACE_FACTOR = 0.82
 MIN_RUNS_FOR_PACE = 3
 
 # So viele Tage fließen in übliche Dauer, Lauftage und Richtwerte ein.
@@ -87,6 +101,11 @@ class Run:
     # None: Die Daten reichen für die Einordnung nicht aus.
     is_hard: bool | None
     intervals: Intervals | None = None
+    # Art der Intervalle, wenn der Puls sie zeigt. None: Es zählt die Länge der Abschnitte.
+    focus: Focus | None = None
+    # Hebt sich ein harter Lauf von den übrigen ab? Wer schon beim lockeren Laufen einen hohen
+    # Puls hat, strengt sich an, trainiert aber nicht gezielt hart.
+    stands_out: bool = True
     # Bei einer Einheit aus mehreren Aufzeichnungen ihre ids, die älteste zuerst. id ist die
     # wichtigste.
     part_ids: tuple[int, ...] = ()
@@ -94,6 +113,10 @@ class Run:
     @property
     def parts(self) -> int:
         return max(len(self.part_ids), 1)
+
+    @property
+    def is_hard_training(self) -> bool:
+        return bool(self.is_hard) and self.stands_out
 
 
 def highest_hr(runs: Iterable[StoredRun]) -> int | None:
@@ -138,24 +161,43 @@ def estimated_max_hr(runs: Iterable[StoredRun], age: int | None) -> int | None:
 
 def classify_runs(
     stored: Iterable[StoredRun],
-    max_hr: int | None,
+    zones: "Zones | None",
     timezone: tzinfo | None = None,
     planned: Mapping[date, Intervals] | None = None,
 ) -> list[Run]:
     """Ordnet alle Läufe ein, die ältesten zuerst. Ohne Zeitzone gilt die des Rechners.
 
+    zones: die geltenden Pulszonen, None, wenn sie sich nicht einmal schätzen lassen.
     planned: Intervalle, die an einem Tag geplant waren. Ein harter Lauf an diesem Tag
     ohne erkennbare Runden gilt als so gelaufen.
     """
     ordered = sorted(stored, key=lambda run: run.start_time)
     days = [run.start_time.astimezone(timezone).date() for run in ordered]
-    max_hr = max_hr or measured_max_hr(ordered)
+    averages = [_average_hr(run) for run in ordered]
     runs = []
     for index, run in enumerate(ordered):
         found = (run.effort or {}).get("intervals")
         intervals = Intervals(**found) if found else None
         # Intervalle sind hart, egal was der Puls sagt.
-        is_hard = True if intervals else _is_hard_by_hr(run, max_hr)
+        is_hard: bool | None = True
+        stands_out = True
+        if intervals is None:
+            recent = [
+                average
+                for other, average in zip(ordered[: index + 1], averages)
+                if average and run.start_time - other.start_time < timedelta(days=USUAL_HR_DAYS)
+            ]
+            is_hard = _is_hard_by_hr(run, _hard_limit(zones, _own_limit(recent, HARD_OVER_USUAL)))
+            # Die ersten Läufe werden mit den nächsten verglichen. Ohne Vergleich hebt sich ein
+            # Lauf nicht ab, das ist vorsichtiger. Beim Tempo steckt der Vergleich schon darin.
+            following = [
+                average
+                for other, average in zip(ordered[index + 1 :], averages[index + 1 :])
+                if average and other.start_time - run.start_time < timedelta(days=USUAL_HR_DAYS)
+            ]
+            missing = max(USUAL_HR_MIN_RUNS - len(recent), 0)
+            own_limit = _own_limit([*recent, *following[:missing]], STANDS_OUT_OVER_USUAL)
+            stands_out = is_hard is None or bool(_is_hard_by_hr(run, own_limit))
         if is_hard is None:
             # Verglichen wird mit den Läufen davor und dem Lauf selbst.
             paces = [
@@ -167,7 +209,12 @@ def classify_runs(
         if is_hard and intervals is None:
             intervals = (planned or {}).get(days[index])
         minutes = run.moving_time_s / 60
-        runs.append(Run(run.id, days[index], run.distance_m, minutes, is_hard, intervals))
+        focus = _focus_by_hr(run, zones) if found else None
+        runs.append(
+            Run(
+                run.id, days[index], run.distance_m, minutes, is_hard, intervals, focus, stands_out
+            )
+        )
     return runs
 
 
@@ -218,12 +265,16 @@ def _session(group: list[Run]) -> Run:
     main = max(group, key=lambda run: (run.is_hard is True, run.minutes))
     hard = [run.is_hard for run in group]
     is_hard = True if True in hard else (None if None in hard else False)
+    # Die Intervalle stecken nicht immer in der wichtigsten Aufzeichnung.
+    source = main if main.intervals else next((run for run in group if run.intervals), main)
     return replace(
         main,
         distance_m=sum(run.distance_m for run in group),
         minutes=sum(run.minutes for run in group),
         is_hard=is_hard,
-        intervals=main.intervals or next((run.intervals for run in group if run.intervals), None),
+        intervals=source.intervals,
+        focus=source.focus,
+        stands_out=any(run.is_hard_training for run in group),
         part_ids=tuple(run.id for run in group),
     )
 
@@ -233,14 +284,64 @@ def hr_seconds(run: StoredRun) -> dict[int, float]:
     return {int(hr): seconds for hr, seconds in (run.effort or {}).get("hr_seconds", {}).items()}
 
 
-def _is_hard_by_hr(run: StoredRun, max_hr: int | None) -> bool | None:
+def _own_limit(averages: Sequence[float], over_usual: float) -> float | None:
+    """Puls, der so weit über dem eigenen üblichen Puls liegt.
+
+    averages: mittlerer Puls der letzten Läufe bis zu diesem. Spätere zählen für "hart" nicht,
+    sonst würde sich die Einordnung nachträglich ändern.
+    """
+    if len(averages) < USUAL_HR_MIN_RUNS:
+        return None
+    # Die ruhigere Hälfte, damit viele harte Läufe den Maßstab nicht anheben.
+    return over_usual * median(sorted(averages)[: (len(averages) + 1) // 2])
+
+
+def _hard_limit(zones: "Zones | None", own_limit: float | None) -> float | None:
+    """Puls, über dem die Zeit in einem Lauf als hart zählt.
+
+    Eingetragene Zonen gelten allein. Eine Schätzung aus Alter oder Läufen liegt oft daneben,
+    deshalb wird sie mit dem gemittelt, was gemessen am eigenen üblichen Puls anstrengend ist.
+    """
+    if zones and not zones.is_uncertain:
+        return zones.hard_from
+    limits = [limit for limit in (zones and zones.hard_from, own_limit) if limit is not None]
+    return sum(limits) / len(limits) if limits else None
+
+
+def _average_hr(run: StoredRun) -> float | None:
+    """Mittlerer Puls, None bei zu kurzer Aufzeichnung oder zu wenig Pulsdaten."""
     per_hr = hr_seconds(run)
     total = sum(per_hr.values())
-    if not run.effort or not max_hr or not total:
+    if run.moving_time_s < USUAL_HR_MIN_SECONDS or not _has_enough_hr(run, total):
         return None
-    if total < MIN_HR_COVERAGE * run.effort["measured_s"]:
+    return sum(hr * seconds for hr, seconds in per_hr.items()) / total
+
+
+def _focus_by_hr(run: StoredRun, zones: "Zones | None") -> Focus | None:
+    """Schwelle, wenn der Puls am Ende der Intervalle in Zone 4 liegt, VO2max in Zone 5.
+
+    None, wenn das der Puls nicht hergibt: bei kurzen Abschnitten hinkt er zu weit hinterher,
+    und geschätzte Zonen sind dafür zu ungenau.
+    """
+    effort = run.effort or {}
+    work_hr = effort.get("work_hr")
+    if not work_hr or not zones or zones.is_uncertain:
         return None
-    high = sum(seconds for hr, seconds in per_hr.items() if hr > HARD_HR_LIMIT * max_hr)
+    if effort["intervals"]["work_s"] < FOCUS_MIN_WORK_S or work_hr <= zones.upper[2]:
+        return None
+    return "vo2max" if work_hr > zones.upper[3] else "threshold"
+
+
+def _has_enough_hr(run: StoredRun, seconds: float) -> bool:
+    return bool(run.effort and seconds) and seconds >= MIN_HR_COVERAGE * run.effort["measured_s"]
+
+
+def _is_hard_by_hr(run: StoredRun, limit: float | None) -> bool | None:
+    per_hr = hr_seconds(run)
+    total = sum(per_hr.values())
+    if limit is None or not _has_enough_hr(run, total):
+        return None
+    high = sum(seconds for hr, seconds in per_hr.items() if hr > limit)
     return high >= HARD_HR_SHARE * total
 
 
@@ -315,11 +416,11 @@ class History:
 
     @cached_property
     def _ordinary_easy(self) -> list[Run]:
-        """Gewöhnliche Läufe, die nicht hart waren und keine Erholung am Tag nach einem harten
+        """Gewöhnliche Läufe, kein hartes Training und keine Erholung am Tag nach einem harten
         Lauf. Kurze Erholungsläufe würden die übliche Dauer sonst Woche für Woche drücken,
         wenn jemand den Empfehlungen folgt. Gibt es nur solche, zählen sie doch."""
         after_hard = {run.day + timedelta(days=1) for run in self.runs if run.is_hard}
-        easy = [[run for run in week if not run.is_hard] for week in self.weeks]
+        easy = [[run for run in week if not run.is_hard_training] for week in self.weeks]
         without = [[run for run in week if run.day not in after_hard] for week in easy]
         return _ordinary(without) or _ordinary(easy)
 
@@ -347,16 +448,16 @@ class History:
     def long_threshold(self) -> float:
         """Ab so vielen Minuten gilt ein Lauf als lang.
 
-        Maßstab sind nur die Läufe, die nicht hart waren. Intervalle sind oft kürzer, an ihnen
-        gemessen wäre schon ein gewöhnlicher Lauf lang. Ohne solche Läufe gibt es keinen
-        Maßstab, dann gilt die Obergrenze.
+        Maßstab sind die Läufe ohne hartes Training. Intervalle sind oft kürzer, an ihnen
+        gemessen wäre schon ein gewöhnlicher Lauf lang. Gibt es nur solche, zählen sie doch,
+        sonst wäre der erste lange Lauf viel zu lang. Ganz ohne Läufe gilt die Obergrenze.
 
         Gemessen wird am oberen Viertel der gewöhnlichen Läufe, nicht am Median: Kurze
         Erholungsläufe, etwa nach harten Tagen, würden den Median sonst so weit drücken, dass
         schon ein gewöhnlicher Lauf lang wäre. Und ein empfohlener lockerer Lauf bleibt so immer
         unter der Grenze.
         """
-        easy = sorted(run.minutes for run in self._ordinary_easy)
+        easy = sorted(run.minutes for run in self._ordinary_easy or _ordinary(self.weeks))
         if not easy:
             return LONG_THRESHOLD_MAX
         upper = quantiles(easy, n=4, method="inclusive")[2] if len(easy) > 1 else easy[0]
@@ -372,7 +473,7 @@ class History:
         return next((run for run in reversed(self.recent) if run.is_hard), None)
 
     def is_long(self, run: Run) -> bool:
-        factor = LONG_FACTOR_IF_HARD if run.is_hard else 1
+        factor = LONG_FACTOR_IF_HARD if run.is_hard_training else 1
         return run.minutes >= factor * self.long_threshold
 
     def is_demanding(self, run: Run) -> bool:

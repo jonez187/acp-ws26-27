@@ -59,24 +59,17 @@ def profile_view(session: Session, profile: Profile, now: datetime) -> ProfileVi
     return view
 
 
-def max_hr_of(
-    profile: Profile | None, activities: Sequence[Activity], now: datetime
-) -> int | None:
-    """Der geltende maximale Puls: aus dem Profil, sonst geschätzt (US-35)."""
-    if profile is None:
-        return estimated_max_hr(activities, None)
-    age = None if profile.birth_year is None else _age(profile.birth_year, now)
-    return profile.max_hr or estimated_max_hr(activities, age)
-
-
 def zones_of(
     profile: Profile | None, activities: Sequence[Activity], now: datetime
 ) -> Zones | None:
-    """Die geltenden Pulszonen, siehe app/coach/zones.py."""
-    max_hr = max_hr_of(profile, activities, now)
+    """Die geltenden Pulszonen. Ohne maximalen Puls im Profil wird er geschätzt (US-35)."""
     if profile is None:
-        return current_zones(None, None, max_hr)
-    return current_zones(profile.hr_zones, profile.hr_zones_source, max_hr)
+        return current_zones(None, None, estimated_max_hr(activities, None), is_uncertain=True)
+    if profile.max_hr is not None:
+        return current_zones(profile.hr_zones, profile.hr_zones_source, profile.max_hr)
+    age = None if profile.birth_year is None else _age(profile.birth_year, now)
+    max_hr = estimated_max_hr(activities, age)
+    return current_zones(profile.hr_zones, profile.hr_zones_source, max_hr, is_uncertain=True)
 
 
 def _age(birth_year: int, now: datetime) -> int:

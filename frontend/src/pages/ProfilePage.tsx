@@ -171,8 +171,8 @@ function ProfilePage() {
                   <h3>Zonen</h3>
                   <p>
                     Bei jedem Lauf siehst du, wie lange du in welcher Zone warst, und unter
-                    Fortschritt die Verteilung pro Woche. So erkennst du, ob deine lockeren Läufe
-                    wirklich locker waren.
+                    Fortschritt die Verteilung pro Woche. Der Coach erkennt daran harte Läufe:
+                    Dafür zählt die Zeit ab der Mitte von Zone 4.
                   </p>
                 </aside>
               </div>

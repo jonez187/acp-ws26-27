@@ -8,19 +8,17 @@ Stufe (US-29).
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
-from app.coach.training import History, Intervals, Run
+from app.coach.training import Focus, History, Intervals, Run
 from app.coach.wording import day_text
-
-Focus = Literal["threshold", "vo2max"]
 
 STAGES: dict[Focus, list[Intervals]] = {
     "threshold": [Intervals(3, 300, 120), Intervals(3, 360, 120), Intervals(3, 480, 120)],
     "vo2max": [Intervals(4, 120, 120), Intervals(4, 180, 180), Intervals(4, 240, 180)],
 }
 FOCUS_NAMES: dict[Focus, str] = {"threshold": "Schwelle", "vo2max": "VO2max"}
-# Ab dieser Länge eines Abschnitts sind es Schwellen-, darunter VO2max-Intervalle.
+# Ab dieser Länge eines Abschnitts sind es Schwellen-, darunter VO2max-Intervalle, wenn es
+# der Puls nicht genauer zeigt (US-34).
 THRESHOLD_MIN_WORK_S = 300
 # So weit zurück zählen frühere harte Einheiten.
 MEMORY_DAYS = 56
@@ -56,9 +54,14 @@ def focus_of(intervals: Intervals) -> Focus:
     return "threshold" if intervals.work_s >= THRESHOLD_MIN_WORK_S else "vo2max"
 
 
-def stage_of(intervals: Intervals) -> int:
+def _focus_of_run(run: Run) -> Focus:
+    assert run.intervals
+    return run.focus or focus_of(run.intervals)
+
+
+def stage_of(intervals: Intervals, focus: Focus | None = None) -> int:
     """Die höchste Stufe, deren Abschnitte nicht länger sind, mindestens 1."""
-    works = [stage.work_s for stage in STAGES[focus_of(intervals)]]
+    works = [stage.work_s for stage in STAGES[focus or focus_of(intervals)]]
     return max(1, sum(work <= intervals.work_s for work in works))
 
 
@@ -85,20 +88,20 @@ def next_workout(history: History, wished: Focus | None = None) -> Workout:
     else:
         last = known[-1]
         assert last.intervals
-        last_focus = focus_of(last.intervals)
+        last_focus = _focus_of_run(last)
         due = other_focus(last_focus)
         focus = wished or due
-        same = [run for run in known if run.intervals and focus_of(run.intervals) == focus]
+        same = [run for run in known if _focus_of_run(run) == focus]
         same_last = same[-1] if same else None
         if same_last and same_last.intervals:
-            previous = stage_of(same_last.intervals)
+            previous = stage_of(same_last.intervals, focus)
             stage = min(previous + 1, len(STAGES[focus]))
             facts = [
                 f"Zuletzt {FOCUS_NAMES[focus]}: {intervals_text(same_last.intervals)}, "
                 f"{day_text(same_last.day)}"
             ]
         else:
-            stage = stage_of(last.intervals)
+            stage = stage_of(last.intervals, last_focus)
             facts = [
                 f"Zuletzt {FOCUS_NAMES[last_focus]}: {intervals_text(last.intervals)}, "
                 f"{day_text(last.day)}"
@@ -112,7 +115,7 @@ def next_workout(history: History, wished: Focus | None = None) -> Workout:
     intervals = STAGES[focus][stage - 1]
     # Wer auf der höchsten Stufe eigene Intervalle läuft, behält sie.
     own = same_last.intervals if same_last else None
-    if own and stage_of(own) == stage == len(STAGES[focus]):
+    if own and stage_of(own, focus) == stage == len(STAGES[focus]):
         if total_minutes(own) <= MAX_MINUTES:
             intervals = own
     level = f"Diesmal {FOCUS_NAMES[focus]}"

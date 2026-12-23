@@ -1163,6 +1163,38 @@ def test_no_hard_on_request_without_base_or_after_two_hard() -> None:
     assert "hard" not in kinds_on_request(result)
 
 
+# --- Hoher Puls beim gewöhnlichen Laufen (US-34) ---
+
+
+def high_pulse(goal: str, *weekdays: date) -> list[Recommendation]:
+    """Jemand läuft dreimal pro Woche 30 Minuten, immer anstrengend, aber nie gezielt hart."""
+    runs = [
+        Run(index, MO - timedelta(days=days), 5000, 30, True, stands_out=False)
+        for index, days in enumerate(day for day in range(28, 0, -1) if day % 7 in (6, 4, 2))
+    ]
+    return [
+        recommend(goal, History(day, [run for run in runs if run.day < day]), True)
+        for day in weekdays
+    ]
+
+
+def test_a_high_pulse_on_every_run_is_no_reason_for_hard_sessions() -> None:
+    [tuesday] = high_pulse("fitness", DI)
+
+    assert (tuesday.rule, tuesday.session.kind) == ("rhythm_easy", "easy")
+    assert tuesday.rule_text == "in deinem Rhythmus ein gewöhnlicher Lauftag"
+    assert tuesday.facts[0].startswith("Dienstags meist ein gewöhnlicher Lauf")
+    assert tuesday.facts[-1] == (
+        "Dein Puls ist bei den meisten Läufen hoch. Lauf langsamer oder mach Gehpausen."
+    )
+
+
+def test_first_long_run_fits_the_usual_duration_when_every_run_was_hard() -> None:
+    history = make_history([(days, 30, True) for days in (12, 9, 5, 2)])
+
+    assert history.long_threshold < 45
+
+
 # --- Pausen, Steigerung und Grenzen (Simulation) ---
 
 

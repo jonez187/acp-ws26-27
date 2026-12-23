@@ -23,6 +23,7 @@ from app.coach.training import (
     classify_runs,
 )
 from app.coach.wording import runs_text
+from app.coach.zones import Zones
 
 _HEADLINES: dict[SessionKind, str] = {
     "rest": "ist Pause dran",
@@ -77,7 +78,7 @@ class Today:
 
 def build_today(
     goal: str,
-    max_hr: int | None,
+    zones: Zones | None,
     stored: Iterable[StoredRun],
     now: datetime,
     timezone: tzinfo | None = None,
@@ -94,7 +95,7 @@ def build_today(
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     current = [run for run in stored if run.start_time <= now]
     # Für den Coach zählen Läufe kurz nacheinander als eine Einheit (US-32).
-    runs = as_sessions(classify_runs(current, max_hr, timezone, planned), current)
+    runs = as_sessions(classify_runs(current, zones, timezone, planned), current)
     if not runs:
         return None
 
