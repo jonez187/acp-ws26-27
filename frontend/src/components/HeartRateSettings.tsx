@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fetchGarmin, GARMIN_CHANGED, GarminZonesError, takeGarminZones } from '../api/garmin'
 import type { GarminZonesProblem } from '../api/garmin'
-import { estimateZones, type Profile, type ProfileView } from '../api/profile'
+import { estimateZones, maxHrByAge, type Profile, type ProfileView } from '../api/profile'
 import { formatLongDate } from '../format'
 import { hrefFor } from '../routing'
 import { ZONE_NAMES, zoneColor, zoneRanges } from '../zones'
@@ -11,6 +11,9 @@ import SyncIcon from './SyncIcon'
 const MIN_MAX_HR = 120
 const MAX_MAX_HR = 230
 const MIN_ZONE = 60
+// Wie im Backend (app/routers/profile.py).
+const MIN_AGE = 10
+const MAX_AGE = 100
 
 const GARMIN_PROBLEMS: Record<GarminZonesProblem, string> = {
   no_zones:
@@ -26,6 +29,14 @@ function parseMaxHr(text: string): number | null | undefined {
   if (text.trim() === '') return null
   const value = /^\d{1,3}$/.test(text.trim()) ? Number(text) : NaN
   return value >= MIN_MAX_HR && value <= MAX_MAX_HR ? value : undefined
+}
+
+/** Leer bedeutet "keine Angabe" (null), undefined ist eine ungültige Eingabe. */
+function parseBirthYear(text: string): number | null | undefined {
+  if (text.trim() === '') return null
+  const value = /^\d{4}$/.test(text.trim()) ? Number(text) : NaN
+  const age = new Date().getFullYear() - value
+  return age >= MIN_AGE && age <= MAX_AGE ? value : undefined
 }
 
 function parseZone(text: string): number | undefined {
@@ -65,15 +76,17 @@ function sameZones(a: readonly number[] | null, b: readonly number[]): boolean {
 type Props = {
   profile: ProfileView | null
   onSaved: (profile: ProfileView) => void
-  onSave: (changes: Pick<Profile, 'max_hr' | 'hr_zones' | 'hr_zones_source'>) => Promise<void>
+  onSave: (changes: Partial<Omit<Profile, 'goal'>>) => Promise<void>
 }
 
 /**
  * Maximaler Puls und Pulszonen im Profil (US-22). Die Zonen sind aus dem maximalen Puls
- * geschätzt, bis man sie selbst einträgt oder von Garmin übernimmt.
+ * geschätzt, bis man sie selbst einträgt oder von Garmin übernimmt. Fehlt der maximale Puls,
+ * schätzt ihn die App aus Geburtsjahr und Läufen (US-35).
  */
 function HeartRateSettings({ profile, onSaved, onSave }: Props) {
   const [maxHrText, setMaxHrText] = useState(profile?.max_hr?.toString() ?? '')
+  const [birthYearText, setBirthYearText] = useState(profile?.birth_year?.toString() ?? '')
   const [zoneTexts, setZoneTexts] = useState<string[]>(() => initialZones(profile))
   // Selbst eingetragen oder übernommen. Sonst folgen die Zonen dem maximalen Puls.
   const [isOwn, setIsOwn] = useState(profile?.hr_zones != null)
@@ -88,6 +101,7 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
   // Wie oft schon von Garmin übernommen. Jedes Mal spielt Haken und Aufleuchten neu ab.
   const [taken, setTaken] = useState(0)
   const maxHrInput = useRef<HTMLInputElement>(null)
+  const birthYearInput = useRef<HTMLInputElement>(null)
   const zoneInputs = useRef<(HTMLInputElement | null)[]>([])
   const id = useId()
 
@@ -106,22 +120,32 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
   }, [])
 
   const maxHr = parseMaxHr(maxHrText)
-  const measured = profile?.measured_max_hr ?? null
-  const effectiveMax = maxHr === undefined ? null : (maxHr ?? measured)
+  const birthYear = parseBirthYear(birthYearText)
+  const highest = profile?.highest_hr ?? 0
+  const byAge = birthYear ? maxHrByAge(birthYear) : null
+  // Mit Geburtsjahr der höhere Wert aus Formel und Läufen, wie im Backend.
+  const estimatedMax =
+    byAge === null ? (profile?.measured_max_hr ?? null) : Math.max(byAge, highest)
+  const fromAge = byAge !== null && byAge >= highest
+  const effectiveMax = maxHr === undefined ? null : (maxHr ?? estimatedMax)
   const estimate = effectiveMax === null ? null : estimateZones(effectiveMax)
   const shownTexts = isOwn ? zoneTexts : (estimate?.map(String) ?? ['', '', '', ''])
   const zoneValues = shownTexts.map(parseZone)
-  const problem = isOwn ? zoneProblem(zoneValues, effectiveMax) : null
+  // Nur ein eingetragener Wert begrenzt eigene Zonen, eine Schätzung kann zu niedrig sein.
+  const problem = isOwn ? zoneProblem(zoneValues, maxHr ?? null) : null
   const maxHrInvalid = showErrors && maxHr === undefined
+  const birthYearInvalid = showErrors && birthYear === undefined
   const zonesInvalid = showErrors && problem !== null
+  // Eigene Zonen können über der Schätzung enden, dann reicht Zone 5 wie im Backend knapp darüber.
+  const top = effectiveMax === null ? null : Math.max(effectiveMax, (zoneValues[3] ?? 0) + 1)
   const ranges =
-    effectiveMax !== null && !problem && zoneValues.every((value) => value !== undefined)
-      ? zoneRanges(zoneValues as number[], effectiveMax)
+    top !== null && !problem && zoneValues.every((value) => value !== undefined)
+      ? zoneRanges(zoneValues as number[], top)
       : null
   const storedSource = profile?.hr_zones_source ?? null
-  // Ohne Läufe mit Puls gäbe es danach nichts zu schätzen.
+  // Ohne Geburtsjahr und Läufe mit Puls gäbe es danach nichts zu schätzen.
   const canReset =
-    measured !== null &&
+    estimatedMax !== null &&
     (isOwn || maxHrText.trim() !== '' || profile?.max_hr != null || profile?.hr_zones != null)
 
   function changeZone(index: number, text: string) {
@@ -130,7 +154,7 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
     setSaveState('idle')
   }
 
-  /** Zurück auf die Schätzung aus dem höchsten Puls der Läufe, ohne eigenen Max-Puls. */
+  /** Zurück auf die Schätzung, ohne eigenen Max-Puls. Das Geburtsjahr bleibt. */
   async function resetToEstimate() {
     setMaxHrText('')
     setIsOwn(false)
@@ -149,10 +173,11 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
   }
 
   async function save() {
-    if (maxHr === undefined || problem !== null) {
+    if (maxHr === undefined || birthYear === undefined || problem !== null) {
       setShowErrors(true)
       if (maxHr === undefined) maxHrInput.current?.focus()
-      else zoneInputs.current[firstWrongZone(zoneValues, effectiveMax)]?.focus()
+      else if (birthYear === undefined) birthYearInput.current?.focus()
+      else zoneInputs.current[firstWrongZone(zoneValues, maxHr)]?.focus()
       return
     }
     const zones = isOwn ? (zoneValues as number[]) : null
@@ -165,7 +190,12 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
           : 'custom'
     setSaveState('saving')
     try {
-      await onSave({ max_hr: maxHr, hr_zones: zones, hr_zones_source: source })
+      await onSave({
+        max_hr: maxHr,
+        birth_year: birthYear,
+        hr_zones: zones,
+        hr_zones_source: source,
+      })
     } catch {
       setSaveState('error')
       return
@@ -198,9 +228,14 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
   let sourceText = 'Selbst eingetragen.'
   if (!isOwn && !estimate) {
     sourceText =
-      'Gib deinen maximalen Puls an, dann schätzt die App deine Zonen. Oder trag sie selbst ein.'
+      'Gib deinen maximalen Puls oder dein Geburtsjahr an, dann schätzt die App deine Zonen. ' +
+      'Oder trag sie selbst ein.'
   } else if (!isOwn) {
-    const from = maxHr ? 'deinem maximalen Puls' : 'dem höchsten Puls deiner Läufe'
+    const from = maxHr
+      ? 'deinem maximalen Puls'
+      : fromAge
+        ? 'deinem Alter'
+        : 'dem höchsten Puls deiner Läufe'
     sourceText = `Geschätzt aus ${from}. Du kannst jede Grenze anpassen.`
   } else if (fromGarmin) {
     sourceText = `Von Garmin übernommen${syncedAt ? ` am ${formatLongDate(syncedAt)}` : ''}.`
@@ -225,9 +260,7 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
           <div className="text-field">
             <label htmlFor={`${id}-max`}>Maximaler Puls</label>
             <p className="hint" id={`${id}-max-hint`}>
-              {measured
-                ? 'Ohne Angabe gilt der höchste Puls deiner Läufe.'
-                : 'Wenn du ihn nicht kennst, lass das Feld leer.'}
+              Wenn du ihn nicht kennst, lass das Feld leer. Dann wird er geschätzt.
             </p>
             <div className="text-field-input">
               <input
@@ -237,7 +270,7 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={3}
-                placeholder={measured?.toString()}
+                placeholder={estimatedMax?.toString()}
                 value={maxHrText}
                 aria-describedby={`${id}-max-hint${maxHrInvalid ? ` ${id}-max-error` : ''}`}
                 aria-invalid={maxHrInvalid}
@@ -251,6 +284,35 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
             {maxHrInvalid && (
               <p className="error" id={`${id}-max-error`}>
                 Bitte gib eine Zahl von {MIN_MAX_HR} bis {MAX_MAX_HR} ein oder lass das Feld leer.
+              </p>
+            )}
+          </div>
+
+          <div className="text-field">
+            <label htmlFor={`${id}-birth`}>Geburtsjahr</label>
+            <p className="hint" id={`${id}-birth-hint`}>
+              Freiwillig, nur für die Schätzung. Die KI bekommt es nicht.
+            </p>
+            <div className="text-field-input">
+              <input
+                ref={birthYearInput}
+                id={`${id}-birth`}
+                type="text"
+                inputMode="numeric"
+                autoComplete="bday-year"
+                maxLength={4}
+                value={birthYearText}
+                aria-describedby={`${id}-birth-hint${birthYearInvalid ? ` ${id}-birth-error` : ''}`}
+                aria-invalid={birthYearInvalid}
+                onChange={(event) => {
+                  setBirthYearText(event.target.value)
+                  setSaveState('idle')
+                }}
+              />
+            </div>
+            {birthYearInvalid && (
+              <p className="error" id={`${id}-birth-error`}>
+                Bitte gib ein Jahr wie 1998 ein oder lass das Feld leer.
               </p>
             )}
           </div>
@@ -298,7 +360,7 @@ function HeartRateSettings({ profile, onSaved, onSave }: Props) {
                           onChange={(event) => changeZone(index, event.target.value)}
                         />
                       ) : (
-                        <span className="zone-top">{effectiveMax ?? '–'}</span>
+                        <span className="zone-top">{top ?? '–'}</span>
                       )}
                     </span>
                   </li>

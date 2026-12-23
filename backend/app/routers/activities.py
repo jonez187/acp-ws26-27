@@ -1,8 +1,9 @@
 """Endpunkte für Laufaktivitäten (US-02, US-03, US-07)."""
 
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.activity_detail import build_detail
 from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
+from app.clock import get_now
 from app.coach.training import (
     Intervals,
     Run,
@@ -28,7 +30,7 @@ from app.models import (
     PlannedWorkout,
     Profile,
 )
-from app.routers.profile import zones_data, zones_of
+from app.routers.profile import max_hr_of, zones_data, zones_of
 from app.schemas import (
     ActivityData,
     ActivityDetailData,
@@ -38,6 +40,8 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
+
+NowDep = Annotated[datetime, Depends(get_now)]
 
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
 
@@ -71,9 +75,9 @@ async def import_activity_file(
 
 
 @router.get("")
-def read_activities(session: SessionDep) -> list[ActivityData]:
+def read_activities(session: SessionDep, now: NowDep) -> list[ActivityData]:
     """Alle gespeicherten Läufe, die neuesten zuerst, mit ihrer Einheit (US-32)."""
-    activities, runs = _classified(session)
+    activities, runs = _classified(session, now)
     ids = session_ids(runs, activities)
     return [
         _with_session(activity, ids)
@@ -81,7 +85,7 @@ def read_activities(session: SessionDep) -> list[ActivityData]:
     ]
 
 
-def _classified(session: Session) -> tuple[list[Activity], list[Run]]:
+def _classified(session: Session, now: datetime) -> tuple[list[Activity], list[Run]]:
     """Alle Läufe, eingeordnet wie auf "Heute"."""
     profile = session.get(Profile, PROFILE_ID)
     planned = {
@@ -89,7 +93,8 @@ def _classified(session: Session) -> tuple[list[Activity], list[Run]]:
         for stored in session.scalars(select(PlannedWorkout))
     }
     activities = list(session.scalars(select(Activity)))
-    return activities, classify_runs(activities, profile.max_hr if profile else None, None, planned)
+    max_hr = max_hr_of(profile, activities, now)
+    return activities, classify_runs(activities, max_hr, None, planned)
 
 
 def _with_session(activity: Activity, ids: dict[int, int]) -> ActivityData:
@@ -98,7 +103,7 @@ def _with_session(activity: Activity, ids: dict[int, int]) -> ActivityData:
 
 
 @router.get("/{activity_id}")
-def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
+def read_activity(activity_id: int, session: SessionDep, now: NowDep) -> ActivityDetailData:
     """Ein Lauf mit Verläufen, Splits und Abschnitten (US-07)."""
     activity = session.get(Activity, activity_id)
     if activity is None:
@@ -107,8 +112,8 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
     detail = build_detail(record.data if record else None)
 
     # Eingeordnet wie auf "Heute", vom Tag danach aus gesehen.
-    stored, runs = _classified(session)
-    zones = zones_of(session.get(Profile, PROFILE_ID), stored)
+    stored, runs = _classified(session, now)
+    zones = zones_of(session.get(Profile, PROFILE_ID), stored, now)
     run = next(run for run in runs if run.id == activity_id)
     ids = session_ids(runs, stored)
     by_id = {item.id: item for item in stored}

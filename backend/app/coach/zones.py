@@ -4,11 +4,12 @@ Woher sie kommen, in dieser Reihenfolge: selbst eingetragen oder von Garmin übe
 im Profil gespeichert), sonst geschätzt aus dem maximalen Puls.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from math import floor
 from typing import Literal
 
-from app.coach.training import StoredRun, hr_seconds, measured_max_hr
+from app.coach.training import StoredRun, hr_seconds
 
 ZoneSource = Literal["custom", "garmin", "estimate"]
 ZONE_COUNT = 5
@@ -40,7 +41,8 @@ class Zones:
 
 
 def estimate(max_hr: int) -> tuple[int, int, int, int]:
-    low, easy, moderate, hard = (round(share * max_hr) for share in ESTIMATE_SHARES)
+    # Aufgerundet ab ,5 wie in der Oberfläche.
+    low, easy, moderate, hard = (floor(share * max_hr + 0.5) for share in ESTIMATE_SHARES)
     return low, easy, moderate, hard
 
 
@@ -58,20 +60,18 @@ def current_zones(
     stored: Sequence[int] | None,
     source: str | None,
     max_hr: int | None,
-    runs: Iterable[StoredRun],
 ) -> Zones | None:
     """Die geltenden Zonen. None, wenn es weder eigene Zonen noch einen maximalen Puls gibt.
 
-    max_hr: aus dem Profil. Fehlt er, gilt der höchste gehaltene Puls aus den Läufen.
+    max_hr: aus dem Profil oder geschätzt, siehe training.estimated_max_hr.
     """
-    top = max_hr or measured_max_hr(runs)
     if stored and source in ("custom", "garmin") and is_valid(stored, None):
         upper = (stored[0], stored[1], stored[2], stored[3])
         kind: ZoneSource = "garmin" if source == "garmin" else "custom"
-        return Zones(upper, max(top or 0, upper[-1] + 1), kind)
-    if top is None:
+        return Zones(upper, max(max_hr or 0, upper[-1] + 1), kind)
+    if max_hr is None:
         return None
-    return Zones(estimate(top), top, "estimate")
+    return Zones(estimate(max_hr), max_hr, "estimate")
 
 
 def run_zone_seconds(zones: Zones | None, run: StoredRun) -> list[float] | None:

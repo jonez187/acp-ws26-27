@@ -422,6 +422,10 @@ fieldset.plain,
   margin: 8px 0;
 }
 
+.text-field + .text-field {
+  margin-top: 24px;
+}
+
 .text-field label {
   font-size: 1.1rem;
   font-weight: 700;

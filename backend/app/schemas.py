@@ -22,6 +22,8 @@ class ProfileData(BaseModel):
 
     goal: Goal
     max_hr: MaxHeartRate | None = None
+    # Zum Schätzen des maximalen Pulses. Das Alter prüft der Endpunkt.
+    birth_year: Annotated[int, Field(strict=True)] | None = None
     # Obergrenzen der Pulszonen 1 bis 4, aufsteigend (US-22). null: geschätzt aus dem
     # maximalen Puls.
     hr_zones: list[Annotated[int, Field(strict=True)]] | None = None
@@ -54,8 +56,11 @@ class ProfileView(ProfileData):
     """Das Profil mit dem, was die App daraus ableitet."""
 
     hr_zones_synced_at: datetime | None = None
-    # Höchster gehaltener Puls aus den Läufen. Gilt, solange max_hr fehlt.
+    # Höchster gehaltener Puls aus den Läufen, wenn er deutlich über dem üblichen liegt.
+    # Gilt, solange max_hr und birth_year fehlen.
     measured_max_hr: int | None = None
+    # Dasselbe ohne diese Bedingung. Mit birth_year gilt der höhere Wert aus Formel und Läufen.
+    highest_hr: int | None = None
     # None, wenn es weder eigene Zonen noch einen maximalen Puls gibt.
     zones: ZonesData | None = None
 

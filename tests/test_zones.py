@@ -32,15 +32,15 @@ def client(tmp_path: Path, garmin: FakeGarmin) -> Iterator[TestClient]:
 def test_zones_come_from_the_profile_else_from_the_max_hr() -> None:
     assert estimate(200) == (120, 150, 164, 180)
 
-    custom = current_zones([110, 140, 160, 175], "custom", 190, [])
+    custom = current_zones([110, 140, 160, 175], "custom", 190)
     assert custom is not None and custom.upper == (110, 140, 160, 175)
     assert custom.source == "custom" and custom.max_hr == 190
-    estimated = current_zones(None, None, 200, [])
+    estimated = current_zones(None, None, 200)
     assert estimated is not None and estimated.source == "estimate"
     assert estimated.zone_of(100) == 0 and estimated.zone_of(150) == 1
     assert estimated.zone_of(181) == 4
     # Ohne maximalen Puls und ohne Läufe mit Puls lässt sich nichts schätzen.
-    assert current_zones(None, None, None, []) is None
+    assert current_zones(None, None, None) is None
 
 
 def test_zones_are_checked_saved_and_reset(client: TestClient) -> None:
@@ -101,6 +101,30 @@ def test_no_zones_at_garmin(client: TestClient, garmin: FakeGarmin) -> None:
 
     assert response.status_code == 404
     assert client.get("/api/profile").json()["hr_zones"] is None
+
+
+def test_max_hr_from_the_age_also_decides_which_runs_are_hard(client: TestClient) -> None:
+    """US-35: Nur locker gelaufen, einmal kurz bis 172. Mit 30 Jahren sind 187 zu erwarten."""
+    hrs = (135,) * 110 + (155,) * 30 + (172,) * 12
+    content = make_fit(start=NOW.replace(hour=7), timer_s=300, elapsed_s=300, record_hrs=hrs)
+    response = client.post(
+        "/api/activities/import",
+        params={"filename": "lauf.fit"},
+        content=content,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    activity_id = response.json()[0]["activity_ids"][0]
+
+    def result(**profile: object) -> tuple[int, str]:
+        saved = client.put("/api/profile", json={"goal": "10k", **profile}).json()
+        return saved["zones"]["max_hr"], client.get(f"/api/activities/{activity_id}").json()["kind"]
+
+    assert result() == (172, "hard")
+    born = NOW.year - 30
+    assert result(birth_year=born) == (187, "easy")
+    # Der eingetragene Wert geht vor, und gemessen wurde mehr als die Formel mit 70 ergibt.
+    assert result(birth_year=born, max_hr=200) == (200, "easy")
+    assert result(birth_year=NOW.year - 70)[0] == 172
 
 
 def test_time_per_zone_on_the_detail_page_and_per_week(client: TestClient) -> None:
