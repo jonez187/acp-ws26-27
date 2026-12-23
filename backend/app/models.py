@@ -56,6 +56,11 @@ class Profile(Base):
     running_days: Mapped[int] = mapped_column(default=4)
     # None: Es gilt der höchste gemessene Wert.
     max_hr: Mapped[int | None]
+    # Obergrenzen der Pulszonen 1 bis 4 (US-22). None: geschätzt aus dem maximalen Puls.
+    hr_zones: Mapped[list[int] | None] = mapped_column(JSON(none_as_null=True), default=None)
+    # custom: selbst eingetragen, garmin: von Garmin übernommen.
+    hr_zones_source: Mapped[str | None] = mapped_column(default=None)
+    hr_zones_synced_at: Mapped[datetime | None] = mapped_column(UtcDateTime, default=None)
 
 
 class Activity(Base):

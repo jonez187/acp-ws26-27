@@ -18,6 +18,7 @@ from app.coach.training import (
     kind_seen_after,
     session_ids,
 )
+from app.coach.zones import run_zone_seconds
 from app.database import SessionDep
 from app.models import (
     PROFILE_ID,
@@ -27,6 +28,7 @@ from app.models import (
     PlannedWorkout,
     Profile,
 )
+from app.routers.profile import zones_data, zones_of
 from app.schemas import (
     ActivityData,
     ActivityDetailData,
@@ -106,6 +108,7 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
 
     # Eingeordnet wie auf "Heute", vom Tag danach aus gesehen.
     stored, runs = _classified(session)
+    zones = zones_of(session.get(Profile, PROFILE_ID), stored)
     run = next(run for run in runs if run.id == activity_id)
     ids = session_ids(runs, stored)
     by_id = {item.id: item for item in stored}
@@ -129,6 +132,8 @@ def read_activity(activity_id: int, session: SessionDep) -> ActivityDetailData:
         avg_cadence_spm=detail.avg_cadence_spm,
         elevation_gain_m=detail.elevation_gain_m,
         elevation_loss_m=detail.elevation_loss_m,
+        zones=zones_data(zones),
+        zone_seconds=run_zone_seconds(zones, activity),
     )
 
 

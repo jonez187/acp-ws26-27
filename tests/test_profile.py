@@ -13,6 +13,11 @@ VALID_PROFILE = {
 }
 
 
+def entered(data: dict[str, object]) -> dict[str, object]:
+    """Nur das Eingegebene, ohne das, was die App daraus ableitet."""
+    return {key: data[key] for key in ("goal", "max_hr")}
+
+
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
     with TestClient(create_app(tmp_path / "test.db")) as test_client:
@@ -41,8 +46,8 @@ def test_every_selectable_value_can_be_saved(
     response = client.put("/api/profile", json=profile)
 
     assert response.status_code == 200
-    assert response.json() == profile
-    assert client.get("/api/profile").json() == profile
+    assert entered(response.json()) == profile
+    assert entered(client.get("/api/profile").json()) == profile
 
 
 def test_profile_can_be_changed(client: TestClient) -> None:
@@ -54,7 +59,7 @@ def test_profile_can_be_changed(client: TestClient) -> None:
 
     client.put("/api/profile", json=changed)
 
-    assert client.get("/api/profile").json() == changed
+    assert entered(client.get("/api/profile").json()) == changed
 
 
 def test_profile_without_goal_is_rejected(client: TestClient) -> None:
@@ -78,7 +83,7 @@ def test_invalid_value_does_not_overwrite_profile(
     response = client.put("/api/profile", json={**VALID_PROFILE, field: value})
 
     assert response.status_code == 422
-    assert client.get("/api/profile").json() == VALID_PROFILE
+    assert entered(client.get("/api/profile").json()) == VALID_PROFILE
 
 
 def test_max_hr_is_optional_and_can_be_removed(client: TestClient) -> None:
@@ -95,7 +100,7 @@ def test_profile_survives_restart(tmp_path: Path) -> None:
         client.put("/api/profile", json=VALID_PROFILE)
 
     with TestClient(create_app(db_path)) as restarted_client:
-        assert restarted_client.get("/api/profile").json() == VALID_PROFILE
+        assert entered(restarted_client.get("/api/profile").json()) == VALID_PROFILE
 
 
 def test_profile_of_an_earlier_version_can_still_be_used(tmp_path: Path) -> None:
@@ -116,7 +121,7 @@ def test_profile_of_an_earlier_version_can_still_be_used(tmp_path: Path) -> None
 
     with TestClient(create_app(db_path)) as client:
         client.put("/api/profile", json={"goal": "10k", "max_hr": 190})
-        assert client.get("/api/profile").json() == {"goal": "10k", "max_hr": 190}
+        assert entered(client.get("/api/profile").json()) == {"goal": "10k", "max_hr": 190}
     with engine.connect() as connection:
         stored = connection.execute(text("SELECT experience_level, running_days FROM profile"))
         assert stored.one() == ("beginner", 6)

@@ -197,3 +197,39 @@ def _pauses(
                 pauses.append((stopped_at, seconds))
             stopped_at = None
     return pauses
+
+
+def read_watch_zones(content: bytes) -> tuple[list[int], int] | None:
+    """Pulszonen, die auf der Uhr eingestellt sind (US-22): Obergrenzen der Zonen 1 bis 4 und
+    der maximale Puls. None, wenn die Datei keine enthält oder nicht lesbar ist.
+
+    Garmin schreibt sie in time_in_zone und zones_target. hr_zone_high_boundary hat sechs Werte:
+    die Obergrenze unter Zone 1, die Obergrenzen der Zonen 1 bis 4 und das Maximum.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with fitdecode.FitReader(io.BytesIO(content)) as reader:
+                for frame in reader:
+                    if not isinstance(frame, fitdecode.FitDataMessage):
+                        continue
+                    if frame.name not in ("time_in_zone", "zones_target"):
+                        continue
+                    found = _watch_zones(frame)
+                    if found is not None:
+                        return found
+    except Exception:
+        return None
+    return None
+
+
+def _watch_zones(message: fitdecode.FitDataMessage) -> tuple[list[int], int] | None:
+    bounds = _value(message, "hr_zone_high_boundary")
+    if not isinstance(bounds, (list, tuple)) or len(bounds) < 6:
+        return None
+    if not all(isinstance(value, int) for value in bounds[:6]):
+        return None
+    upper = list(bounds[1:5])
+    top = _value(message, "max_heart_rate")
+    max_hr = top if isinstance(top, int) and top > upper[-1] else bounds[5]
+    return upper, max_hr

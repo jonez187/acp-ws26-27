@@ -16,7 +16,7 @@ const SAVE_ERROR = 'Speichern fehlgeschlagen, versuche es bitte erneut.'
  * Schalter, Einwilligung und Erklärung, was an die KI geht, im Profil (US-10, US-15). Der
  * Link "Was bekommt die KI?" auf der Karte führt hierher (#/profil/ki).
  */
-function AiSettings({ onLoaded }: { onLoaded: () => void }) {
+function AiSettings() {
   const [settings, setSettings] = useState<Settings>()
   const [state, setState] = useState<State>('loading')
   // Was zuletzt nicht gespeichert werden konnte.
@@ -35,11 +35,6 @@ function AiSettings({ onLoaded }: { onLoaded: () => void }) {
     return () => controller.abort()
   }, [])
 
-  // Erst jetzt hat der Bereich seine volle Höhe, siehe ProfilePage.
-  useEffect(() => {
-    if (state !== 'loading') onLoaded()
-  }, [state, onLoaded])
-
   async function change(what: 'switch' | 'consent', action: () => Promise<Settings>) {
     if (state === 'saving') return
     setState('saving')
@@ -53,9 +48,8 @@ function AiSettings({ onLoaded }: { onLoaded: () => void }) {
   }
 
   return (
-    <section className="card ai-settings" aria-labelledby="ai-heading" id="ki">
-      {/* tabIndex, damit der Link den Fokus hierher setzen kann. */}
-      <h2 id="ai-heading" tabIndex={-1}>
+    <section className="card ai-settings" aria-labelledby="ai-heading">
+      <h2 id="ai-heading">
         KI im Coach <span className="beta">Beta</span>
       </h2>
       <p className="ai-intro">

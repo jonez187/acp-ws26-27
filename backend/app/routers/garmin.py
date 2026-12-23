@@ -14,11 +14,15 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.activity_import.archive import unpack
+from app.activity_import.fit import read_watch_zones
 from app.activity_import.service import has_run_at, import_upload
+from app.coach.zones import is_valid
 from app.clock import get_now
 from app.database import SessionDep
 from app.garmin_client import GarminClient, GarminError, KeyRejected
-from app.models import Activity, GarminConnection, GarminFetched
+from app.models import PROFILE_ID, Activity, GarminConnection, GarminFetched, Profile
+from app.routers.profile import profile_view
 from app.schemas import (
     GarminData,
     GarminKeyUpdate,
@@ -26,6 +30,7 @@ from app.schemas import (
     GarminPlannedRun,
     GarminRunData,
     ImportResult,
+    ProfileView,
 )
 from app.secret_box import SecretBox, load_secret_box
 
@@ -45,6 +50,9 @@ WINDOW = timedelta(days=90)
 OVERLAP = timedelta(days=7)
 # Garmins Token gilt 24 Stunden. Für einen Abruf wird er kurz im Speicher behalten.
 TOKEN_REUSE = timedelta(hours=1)
+# Pulszonen: Gesucht wird in den neuesten Läufen dieser Zeit, höchstens in so vielen.
+ZONES_WINDOW = timedelta(days=60)
+ZONES_TRIES = 3
 
 
 def get_garmin_client(request: Request) -> GarminClient:
@@ -163,6 +171,60 @@ async def fetch_run(
     return await _in_thread(
         request, lambda session: _fetch_run(request, session, client, box, activity_id)
     )
+
+
+@router.post("/zones")
+async def take_zones(request: Request, client: GarminClientDep, now: NowDep) -> ProfileView:
+    """Übernimmt die Pulszonen und den maximalen Puls von der Uhr (US-22).
+
+    Nur auf Knopfdruck, damit selbst eingetragene Zonen beim Abruf nicht überschrieben werden.
+    Garmin liefert die Zonen nicht direkt, sie stehen aber in jeder FIT-Datei eines Laufs.
+    """
+    _require_json(request)
+    box = load_secret_box(request.app.state.db_path)
+    return await _in_thread(request, lambda session: _take_zones(request, session, client, box, now))
+
+
+def _take_zones(
+    request: Request, session: Session, client: GarminClient, box: SecretBox, now: datetime
+) -> ProfileView:
+    profile = session.get(Profile, PROFILE_ID)
+    if profile is None:
+        raise HTTPException(status_code=409, detail="no_profile")
+    token = _token(request, session, client, box)
+    with _garmin_errors(request):
+        found = client.list_activities(
+            token, (now - ZONES_WINDOW).date(), now.date() + timedelta(days=1)
+        )
+        runs = sorted(
+            (activity for activity in found if activity.is_run),
+            key=lambda activity: activity.start_time,
+            reverse=True,
+        )
+        for activity in runs[:ZONES_TRIES]:
+            zones = _zones_in(activity.activity_id, client.download(token, activity.activity_id))
+            if zones is not None:
+                break
+        else:
+            raise HTTPException(status_code=404, detail="no_zones")
+    upper, max_hr = zones
+    profile.hr_zones = upper
+    profile.hr_zones_source = "garmin"
+    profile.hr_zones_synced_at = now
+    if 120 <= max_hr <= 230:
+        profile.max_hr = max_hr
+    session.commit()
+    return profile_view(session, profile)
+
+
+def _zones_in(activity_id: int, content: bytes) -> tuple[list[int], int] | None:
+    suffix = ".zip" if content.startswith(b"PK") else ".fit"
+    for file in unpack(f"garmin-{activity_id}{suffix}", content):
+        if file.error is None and file.name.lower().endswith(".fit"):
+            zones = read_watch_zones(file.content)
+            if zones is not None and is_valid(zones[0], zones[1]):
+                return zones
+    return None
 
 
 def _token(request: Request, session: Session, client: GarminClient, box: SecretBox) -> str:

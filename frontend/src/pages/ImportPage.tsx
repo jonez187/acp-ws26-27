@@ -8,6 +8,7 @@ import {
   type GarminStatus,
 } from '../api/garmin'
 import DropZone from '../components/DropZone'
+import SyncIcon from '../components/SyncIcon'
 import ImportResults from '../components/ImportResults'
 import StoredRuns from '../components/StoredRuns'
 import { formatDateTime, formatLongDate } from '../format'
@@ -28,15 +29,6 @@ const FETCH_PROBLEMS: Record<GarminFetchProblem, string> = {
   failed: 'Das Abrufen hat nicht geklappt. Versuch es gleich noch einmal.',
 }
 
-/** Zwei Pfeile im Kreis. */
-function SyncIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7" />
-    </svg>
-  )
-}
-
 /** Abruf aus Garmin Connect, falls verbunden, sonst ein Hinweis aufs Profil (US-20). */
 function GarminFetch({ status, running, fetching }: {
   status: GarminStatus
@@ -46,7 +38,7 @@ function GarminFetch({ status, running, fetching }: {
   if (!status.connected) {
     return (
       <p className="garmin-fetch-hint hint">
-        Du nutzt Garmin? <a href={hrefFor('profil')}>Verbinde Garmin Connect im Profil</a>, dann
+        Du nutzt Garmin? <a href={hrefFor('profil', 'garmin')}>Verbinde Garmin Connect im Profil</a>, dann
         holst du neue Läufe hier mit einem Klick.
       </p>
     )
@@ -69,7 +61,7 @@ function GarminFetch({ status, running, fetching }: {
         </p>
       </div>
       {expired ? (
-        <a className="button secondary" href={hrefFor('profil')}>
+        <a className="button secondary" href={hrefFor('profil', 'garmin')}>
           Neuen Schlüssel eintragen
         </a>
       ) : (
