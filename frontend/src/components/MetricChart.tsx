@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Pause, Sample } from '../api/activities'
+import type { Zones } from '../api/profile'
 import { formatDuration, formatKilometers, formatNumber } from '../format'
 import { colorAt, metricRange, METRICS, nearestIndex, ticks, type Metric } from '../metrics'
+import { zoneColor, zoneOf } from '../zones'
 
 type Props = {
   samples: Sample[]
@@ -12,6 +14,8 @@ type Props = {
   /** Hervorgehobener Abschnitt, z. B. ein Kilometer aus den Splits. */
   highlight: [number, number] | null
   onCursor: (distance: number | null) => void
+  /** Nur beim Puls: Kurve in den Farben der Pulszonen statt im Verlauf (US-22). */
+  zones?: Zones | null
 }
 
 const HEIGHT = 250
@@ -26,7 +30,7 @@ function clamp(value: number, low: number, high: number): number {
  * Verlauf eines Werts über die Distanz, ohne Diagramm-Bibliothek (US-07). Mit Maus, Finger
  * oder Pfeiltasten lässt sich der Lauf abfahren, die Strecke zeigt dieselbe Stelle.
  */
-function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: Props) {
+function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor, zones }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const summaryId = useId()
@@ -106,6 +110,18 @@ function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: P
     onCursor(next[event.key])
   }
 
+  // Farbe an der Stelle des Cursors: Zone oder Verlauf.
+  const pointColor = (value: number) =>
+    zones ? zoneColor(zoneOf(zones, value)) : colorAt(metric, value, range)
+  // Harte Übergänge an den Zonengrenzen, von unten (0) nach oben (1).
+  const offsetOf = (value: number) => (bottom - yOf(value)) / plotHeight
+  const zoneStops = zones
+    ? [0, 1, 2, 3, 4].flatMap((index) => [
+        { offset: index === 0 ? 0 : offsetOf(zones.upper[index - 1]), index },
+        { offset: index === 4 ? 1 : offsetOf(zones.upper[index]), index },
+      ])
+    : []
+
   const lowest = Math.min(...known)
   const highest = Math.max(...known)
   const [best, worst] = info.inverted ? [lowest, highest] : [highest, lowest]
@@ -144,9 +160,17 @@ function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: P
             y1={bottom}
             y2={MARGIN.top}
           >
-            {info.scale.map((color, index) => (
-              <stop key={color} offset={index / 2} stopColor={color} />
-            ))}
+            {zones
+              ? zoneStops.map((stop, index) => (
+                  <stop
+                    key={index}
+                    offset={stop.offset}
+                    style={{ stopColor: zoneColor(stop.index) }}
+                  />
+                ))
+              : info.scale.map((color, index) => (
+                  <stop key={color} offset={index / 2} stopColor={color} />
+                ))}
           </linearGradient>
         </defs>
         {highlight && (
@@ -180,6 +204,18 @@ function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: P
             {kilometers === 0 ? '0 km' : formatNumber(kilometers)}
           </text>
         ))}
+        {zones?.upper
+          .filter((upper) => upper > low && upper < high)
+          .map((upper) => (
+            <line
+              key={upper}
+              className="metric-zone-line"
+              x1={MARGIN.left}
+              x2={MARGIN.left + plotWidth}
+              y1={yOf(upper)}
+              y2={yOf(upper)}
+            />
+          ))}
         {pauses.map((pause) => (
           <line
             key={`${pause.distance_m}-${pause.duration_s}`}
@@ -200,7 +236,7 @@ function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: P
                 cx={cursorX}
                 cy={yOf(currentValue)}
                 r="6"
-                fill={colorAt(metric, currentValue, range)}
+                style={{ fill: pointColor(currentValue) }}
               />
             )}
           </g>
@@ -220,9 +256,10 @@ function MetricChart({ samples, pauses, metric, cursor, highlight, onCursor }: P
               <>
                 <span
                   className="metric-swatch"
-                  style={{ background: colorAt(metric, currentValue, range) }}
+                  style={{ background: pointColor(currentValue) }}
                 />
                 <strong>{info.format(currentValue)}</strong> {info.unit}
+                {zones && `, Zone ${zoneOf(zones, currentValue) + 1}`}
               </>
             )}
           </span>

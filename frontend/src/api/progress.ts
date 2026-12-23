@@ -1,5 +1,6 @@
 import type { Activity } from './activities'
 import { requestJson } from './client'
+import type { Zones } from './profile'
 import type { RunKind } from './today'
 
 export type ProgressRun = {
@@ -21,12 +22,15 @@ export type ProgressWeek = {
   elevation_gain_m: number | null
   /** Der Reihe nach. */
   runs: ProgressRun[]
+  /** Sekunden pro Pulszone aller Läufe mit Puls (US-22). null ohne Zonen oder ohne Puls. */
+  zone_seconds: number[] | null
 }
 
 export type Progress = {
   today: string
   /** Vom ersten Lauf bis zur laufenden Woche, mindestens zwölf. Die älteste zuerst. */
   weeks: ProgressWeek[]
+  zones: Zones | null
 }
 
 export function fetchProgress(signal: AbortSignal): Promise<Progress> {

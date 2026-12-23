@@ -1,3 +1,4 @@
+import type { Zones } from '../api/profile'
 import type { ProgressRun, ProgressWeek } from '../api/progress'
 import type { RunKind } from '../api/today'
 import {
@@ -17,6 +18,7 @@ import { RUN_KINDS } from '../sessions'
 import { groupSessions, mainOf, nameByTimeOfDay } from '../weeks'
 import ActivityItem from './ActivityItem'
 import SessionItem from './SessionItem'
+import { ZoneStrip } from './ZoneTime'
 
 type Props = {
   week: ProgressWeek
@@ -32,6 +34,8 @@ type Props = {
   onNewer: (() => void) | null
   /** Nur, wenn gerade nicht die laufende Woche zu sehen ist. */
   onLatest: (() => void) | null
+  /** Die geltenden Pulszonen (US-22). */
+  zones: Zones | null
 }
 
 const LEGEND: RunKind[] = ['easy', 'long', 'hard', 'unknown']
@@ -52,7 +56,7 @@ function Stat({ label, value, average }: { label: string; value: string; average
 
 /** Eine Kalenderwoche: Summen, Tage von Montag bis Sonntag und ihre Läufe (US-14). */
 function WeekView(props: Props) {
-  const { week, position, title, note, today, comparison, onOlder, onNewer, onLatest } = props
+  const { week, position, title, note, today, comparison, onOlder, onNewer, onLatest, zones } = props
   const direction = useDirection(position, week.start)
   // Ein- und Auslaufen gehören mit zur Einheit, sie zählt als ein Lauf (US-32).
   const sessions = groupSessions(week.runs, (run) => run.activity)
@@ -201,6 +205,13 @@ function WeekView(props: Props) {
               </li>
             ))}
           </ul>
+        )}
+
+        {week.zone_seconds && zones && (
+          <section className="week-zones" aria-labelledby="week-zones-heading">
+            <h3 id="week-zones-heading">Zeit in den Pulszonen</h3>
+            <ZoneStrip seconds={week.zone_seconds} />
+          </section>
         )}
 
         {runCount > 0 ? (

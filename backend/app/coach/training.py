@@ -96,13 +96,13 @@ def measured_max_hr(runs: Iterable[StoredRun]) -> int | None:
     highest: int | None = None
     averages = []
     for run in runs:
-        hr_seconds = _hr_seconds(run)
-        total = sum(hr_seconds.values())
+        per_hr = hr_seconds(run)
+        total = sum(per_hr.values())
         if not total:
             continue
-        averages.append(sum(hr * duration for hr, duration in hr_seconds.items()) / total)
+        averages.append(sum(hr * duration for hr, duration in per_hr.items()) / total)
         seconds = 0.0
-        for hr, duration in sorted(hr_seconds.items(), reverse=True):
+        for hr, duration in sorted(per_hr.items(), reverse=True):
             seconds += duration
             if seconds >= MAX_HR_MIN_SECONDS:
                 highest = max(highest or 0, hr)
@@ -204,18 +204,19 @@ def _session(group: list[Run]) -> Run:
     )
 
 
-def _hr_seconds(run: StoredRun) -> dict[int, float]:
+def hr_seconds(run: StoredRun) -> dict[int, float]:
+    """Sekunden pro Schlagzahl, leer ohne Puls."""
     return {int(hr): seconds for hr, seconds in (run.effort or {}).get("hr_seconds", {}).items()}
 
 
 def _is_hard_by_hr(run: StoredRun, max_hr: int | None) -> bool | None:
-    hr_seconds = _hr_seconds(run)
-    total = sum(hr_seconds.values())
+    per_hr = hr_seconds(run)
+    total = sum(per_hr.values())
     if not run.effort or not max_hr or not total:
         return None
     if total < MIN_HR_COVERAGE * run.effort["measured_s"]:
         return None
-    high = sum(seconds for hr, seconds in hr_seconds.items() if hr > HARD_HR_LIMIT * max_hr)
+    high = sum(seconds for hr, seconds in per_hr.items() if hr > HARD_HR_LIMIT * max_hr)
     return high >= HARD_HR_SHARE * total
 
 

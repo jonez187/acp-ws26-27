@@ -118,6 +118,7 @@ function ProgressPage() {
           onOlder={index > first ? () => select(index - 1) : null}
           onNewer={index < last ? () => select(index + 1) : null}
           onLatest={index < last ? () => select(last) : null}
+          zones={state.progress.zones}
         />
       </div>
       <WeekHistory weeks={weeks} selected={index} onSelect={selectFromChart} />

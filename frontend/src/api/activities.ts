@@ -1,4 +1,5 @@
 import { request, requestJson } from './client'
+import type { Zones } from './profile'
 import type { Intervals, RunKind } from './today'
 
 export type ImportStatus = 'imported' | 'imported_with_note' | 'skipped' | 'error'
@@ -149,6 +150,10 @@ export type ActivityDetail = {
   /** Von der Uhr, wenn sie es gemessen hat, sonst aus der Höhe der Messpunkte. */
   elevation_gain_m: number | null
   elevation_loss_m: number | null
+  /** Die geltenden Pulszonen (US-22), null ohne maximalen Puls und eigene Zonen. */
+  zones: Zones | null
+  /** Sekunden pro Zone, Zone 1 zuerst. null ohne Zonen oder ohne Puls. */
+  zone_seconds: number[] | null
 }
 
 /** Ein Lauf im Detail (US-07). Wirft auch, wenn es ihn nicht gibt. */

@@ -12,13 +12,15 @@ _METERS_PER_DEGREE = 111_195
 _FIT_SPORTS = {"generic": 0, "running": 1, "cycling": 2}
 
 
-def _fit_message(local: int, number: int, fields: list[tuple[int, int, str, int]]) -> bytes:
+def _fit_message(
+    local: int, number: int, fields: list[tuple[int, int, str, int | tuple[int, ...]]]
+) -> bytes:
     """Definition und Daten einer FIT-Nachricht. Feld: (Nummer, Basistyp, Format, Wert)."""
     definition = struct.pack("<BBBHB", 0x40 | local, 0, 0, number, len(fields))
     data = struct.pack("<B", local)
     for field, base_type, fmt, value in fields:
         definition += struct.pack("<BBB", field, struct.calcsize("<" + fmt), base_type)
-        data += struct.pack("<" + fmt, value)
+        data += struct.pack("<" + fmt, *(value if isinstance(value, tuple) else (value,)))
     return definition + data
 
 
@@ -39,12 +41,13 @@ def make_fit(
     cadence: tuple[int, int] | None = None,
     ascent_m: tuple[int, int] | None = None,
     avg_cadence: tuple[int, int] | None = None,
+    watch_zones: tuple[int, int, int, int, int, int] | None = None,
 ) -> bytes:
     """Minimale FIT-Datei. Mehrere Sessions beginnen jeweils einen Tag später.
 
     Runde: (Beginn, Sekunden, Meter, Herzfrequenz). Pause: (Beginn, Ende oder None).
     cadence: (Doppelschritte, Bruchteil in 1/128) je Punkt, avg_cadence ebenso für die
-    Session. ascent_m: (bergauf, bergab).
+    Session. ascent_m: (bergauf, bergab). watch_zones: Pulszonen der Uhr wie bei Garmin.
     """
     first = int((start - _FIT_EPOCH).total_seconds())
     body = _fit_message(0, 0, [(0, 0x00, "B", file_type)])
@@ -91,6 +94,9 @@ def make_fit(
         if avg_cadence is not None:
             fields += [(18, 0x02, "B", avg_cadence[0]), (92, 0x02, "B", avg_cadence[1])]
         body += _fit_message(2, 18, fields)
+    if watch_zones is not None:
+        zones = [(6, 0x02, "6B", watch_zones), (11, 0x02, "B", watch_zones[-1])]
+        body += _fit_message(6, 216, zones)
 
     header = struct.pack("<BBHI4s", 14, 0x20, 2132, len(body), b".FIT")
     header += struct.pack("<H", compute_crc(header))

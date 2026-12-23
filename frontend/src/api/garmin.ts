@@ -1,5 +1,6 @@
 import type { ImportResult } from './activities'
 import { request, requestJson } from './client'
+import type { ProfileView } from './profile'
 
 /** Verbindung zu Garmin Connect (US-20). Den Schlüssel gibt das Backend nie zurück. */
 export type GarminStatus = {
@@ -113,6 +114,7 @@ async function postGarmin<T>(path: string): Promise<T> {
     .catch(() => null)
   // Ohne secret.key ist der gespeicherte Schlüssel nicht mehr lesbar: neu eintragen.
   if (detail === 'key_unreadable') throw new GarminFetchError('rejected')
+  if (detail === 'no_zones') throw new GarminZonesError('no_zones')
   const known: GarminFetchProblem[] = ['not_connected', 'rejected', 'unavailable']
   throw new GarminFetchError(known.find((problem) => problem === detail) ?? 'failed')
 }
@@ -131,4 +133,26 @@ export async function fetchGarminRun(activityId: number): Promise<ImportResult[]
 /** Alle Läufe sind da: Datum des Abrufs speichern. */
 export function finishGarminFetch(): Promise<GarminStatus> {
   return postGarmin<GarminStatus>('/api/garmin/fetch/done')
+}
+
+/** Warum die Pulszonen nicht übernommen werden konnten. */
+export type GarminZonesProblem = GarminFetchProblem | 'no_zones'
+
+export class GarminZonesError extends Error {
+  readonly problem: GarminZonesProblem
+
+  constructor(problem: GarminZonesProblem) {
+    super(`Pulszonen von Garmin nicht übernommen: ${problem}`)
+    this.problem = problem
+  }
+}
+
+/** Übernimmt Pulszonen und maximalen Puls aus dem neuesten Lauf bei Garmin (US-22). */
+export async function takeGarminZones(): Promise<ProfileView> {
+  try {
+    return await postGarmin<ProfileView>('/api/garmin/zones')
+  } catch (error) {
+    if (error instanceof GarminZonesError) throw error
+    throw new GarminZonesError(error instanceof GarminFetchError ? error.problem : 'failed')
+  }
 }

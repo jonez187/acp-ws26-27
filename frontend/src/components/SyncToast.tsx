@@ -68,7 +68,7 @@ function SyncToast({ route }: { route: Route }) {
     detail = imported > 0 ? `${imported} ${imported === 1 ? 'Lauf' : 'Läufe'} vorher geholt.` : null
     link =
       garmin.problem === 'rejected' || garmin.problem === 'not_connected'
-        ? { href: hrefFor('profil'), label: 'Zum Profil' }
+        ? { href: hrefFor('profil', 'garmin'), label: 'Zu Garmin im Profil' }
         : { href: hrefFor('import'), label: 'Details' }
   } else if (imported > 0) {
     icon = 'check'

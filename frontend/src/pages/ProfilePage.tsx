@@ -1,56 +1,74 @@
 import { useEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { fetchAiSettings, type AiSettings as AiStatus } from '../api/ai'
 import { deleteEverything } from '../api/data'
-import { fetchProfile, saveProfile, type Goal } from '../api/profile'
+import { fetchGarmin, type GarminStatus } from '../api/garmin'
+import { fetchProfile, saveProfile, type Goal, type Profile, type ProfileView } from '../api/profile'
 import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
 import ConfirmDelete from '../components/ConfirmDelete'
 import GarminSettings from '../components/GarminSettings'
-import { currentRoute, currentSection, navigateTo } from '../routing'
-import Skeleton from '../components/Skeleton'
+import HeartRateSettings from '../components/HeartRateSettings'
 import Notice from '../components/Notice'
+import Skeleton from '../components/Skeleton'
+import { formatLongDate } from '../format'
+import { useDirection } from '../motion'
+import { currentRoute, hrefFor, navigateTo, useSection } from '../routing'
+import { zoneColor, zoneRanges } from '../zones'
 
+/** Was das Ziel ändert, siehe GOALS_WITH_LONG_RUN und OFFER_GOALS in app/coach/rules.py. */
 const GOALS: Choice<Goal>[] = [
-  { value: '10k', label: '10 km' },
-  { value: 'half_marathon', label: 'Halbmarathon' },
-  { value: 'marathon', label: 'Marathon' },
-  { value: 'fitness', label: 'Allgemein fitter werden' },
+  { value: '10k', label: '10 km', description: 'Der Coach bietet jede Woche Intervalle an.' },
+  {
+    value: 'half_marathon',
+    label: 'Halbmarathon',
+    description: 'Ein langer Lauf pro Woche, dazu Intervalle.',
+  },
+  { value: 'marathon', label: 'Marathon', description: 'Ein langer Lauf pro Woche, dazu Intervalle.' },
+  {
+    value: 'fitness',
+    label: 'Allgemein fitter werden',
+    description: 'Vor allem locker, Intervalle alle zwei Wochen.',
+  },
 ]
 
-const MIN_MAX_HR = 120
-const MAX_MAX_HR = 230
+const ZONE_SOURCES = {
+  estimate: 'geschätzt',
+  custom: 'selbst eingetragen',
+  garmin: 'von Garmin',
+} as const
 
-/** Leer bedeutet "keine Angabe" (null), undefined ist eine ungültige Eingabe. */
-function parseMaxHr(text: string): number | null | undefined {
-  if (text.trim() === '') return null
-  const value = /^\d{1,3}$/.test(text.trim()) ? Number(text) : NaN
-  return value >= MIN_MAX_HR && value <= MAX_MAX_HR ? value : undefined
+/**
+ * Überblick und Bereiche des Profils, jeder mit eigener Adresse, z. B. #/profil/puls. Die
+ * Kacheln im Überblick führen hin, "Profil" oben links zurück.
+ */
+const SECTIONS = [
+  { section: undefined, label: 'Profil' },
+  { section: 'puls', label: 'Puls & Zonen' },
+  { section: 'ki', label: 'KI im Coach' },
+  { section: 'garmin', label: 'Garmin Connect' },
+] as const
+
+type Section = (typeof SECTIONS)[number]['section']
+
+function toSection(value: string | undefined): Section {
+  return SECTIONS.find((item) => item.section === value)?.section
 }
 
 function ProfilePage() {
+  const section = toSection(useSection())
+  const position = SECTIONS.findIndex((item) => item.section === section)
+  const direction = useDirection(position, section ?? 'ueberblick')
+  const backLink = useRef<HTMLAnchorElement>(null)
+  const previous = useRef<Section | 'start'>('start')
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [goal, setGoal] = useState<Goal>()
-  const [maxHrText, setMaxHrText] = useState('')
-  const [showMore, setShowMore] = useState(false)
-  const [hasSavedProfile, setHasSavedProfile] = useState(false)
-  const [showErrors, setShowErrors] = useState(false)
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  // Jedes Speichern zeigt die Bestätigung neu.
-  const [saveCount, setSaveCount] = useState(0)
-  const [isAiLoaded, setIsAiLoaded] = useState(false)
-  const goalInput = useRef<HTMLInputElement>(null)
-  const maxHrInput = useRef<HTMLInputElement>(null)
+  const [profile, setProfile] = useState<ProfileView | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     fetchProfile(controller.signal)
-      .then((profile) => {
-        setGoal(profile?.goal)
-        setMaxHrText(profile?.max_hr?.toString() ?? '')
-        // Eine vorhandene Angabe soll nicht versteckt sein.
-        setShowMore(profile?.max_hr != null)
-        setHasSavedProfile(profile !== null)
+      .then((loaded) => {
+        setProfile(loaded)
         setLoadState('ready')
       })
       .catch(() => {
@@ -59,43 +77,28 @@ function ProfilePage() {
     return () => controller.abort()
   }, [loadAttempt])
 
-  // "Was bekommt die KI?" führt zu #/profil/ki. Erst wenn Formular und KI-Bereich geladen
-  // sind, steht fest, wo der Bereich liegt und wie weit die Seite scrollen kann.
+  // Beim Wechsel oben beginnen. Der Fokus geht auf "Profil" oder zurück auf die Kachel,
+  // über die man in den Bereich gekommen ist, damit er nicht verloren geht.
   useEffect(() => {
-    if (loadState === 'loading' || !isAiLoaded || currentSection() !== 'ki') return
-    const heading = document.getElementById('ai-heading')
-    heading?.scrollIntoView({ block: 'start' })
-    heading?.focus({ preventScroll: true })
-  }, [loadState, isAiLoaded])
+    const from = previous.current
+    previous.current = section
+    if (from === 'start' || from === section) return
+    window.scrollTo(0, 0)
+    if (section !== undefined) backLink.current?.focus()
+    else document.querySelector<HTMLElement>(`[data-section="${from}"]`)?.focus()
+  }, [section])
 
-  const maxHr = parseMaxHr(maxHrText)
-  const maxHrInvalid = showErrors && maxHr === undefined
-
-  async function handleSave() {
-    if (goal === undefined || maxHr === undefined) {
-      // Sofort anzeigen, erst nach dem Aufklappen lässt sich das Feld fokussieren.
-      flushSync(() => {
-        setShowErrors(true)
-        if (maxHr === undefined) setShowMore(true)
-      })
-      if (goal === undefined) goalInput.current?.focus()
-      else maxHrInput.current?.focus()
-      return
+  /** Speichert das ganze Profil mit den Änderungen eines Bereichs. */
+  async function save(changes: Partial<Profile>): Promise<ProfileView> {
+    const base: Profile = {
+      goal: profile?.goal ?? '10k',
+      max_hr: profile?.max_hr ?? null,
+      hr_zones: profile?.hr_zones ?? null,
+      hr_zones_source: profile?.hr_zones_source ?? null,
     }
-
-    setSaveState('saving')
-    try {
-      await saveProfile({ goal, max_hr: maxHr })
-    } catch {
-      setSaveState('error')
-      return
-    }
-    setSaveState('saved')
-    setSaveCount((count) => count + 1)
-    setHasSavedProfile(true)
-    // Beim ersten Anlegen geht es direkt weiter, beim Ändern bleibt man hier.
-    // Wer während des Speicherns die Seite gewechselt hat, wird nicht umgeleitet.
-    if (!hasSavedProfile && currentRoute() === 'profil') navigateTo('import')
+    const saved = await saveProfile({ ...base, ...changes })
+    setProfile(saved)
+    return saved
   }
 
   function retryLoading() {
@@ -105,132 +108,236 @@ function ProfilePage() {
 
   return (
     <>
-      <h1>Dein Profil</h1>
-      <p className="subtitle">
-        Dein Ziel genügt. Wann, wie oft und wie hart du trainierst, erkennt der Coach an deinen
-        Läufen.
-      </p>
-
-      <div className="with-sidebar">
-        <section className="card" aria-label="Profilangaben">
-          {loadState === 'loading' && <Skeleton variant="profile" label="Profil wird geladen …" />}
-
-          {loadState === 'error' && (
-            <div role="alert">
-              <p className="error">
-                Dein Profil konnte gerade nicht geladen werden. Versuch es gleich noch einmal.
-              </p>
-              <button type="button" className="button secondary" onClick={retryLoading}>
-                Erneut versuchen
-              </button>
-            </div>
-          )}
-
-          {loadState === 'ready' && (
-            <form
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault()
-                void handleSave()
-              }}
-            >
-              {/* Während des Speicherns gesperrt, damit Anzeige und Gespeichertes übereinstimmen. */}
-              <fieldset className="plain" disabled={saveState === 'saving'}>
-                <ChoiceGroup
-                  name="goal"
-                  legend="Trainingsziel"
-                  variant="pills"
-                  choices={GOALS}
-                  value={goal}
-                  onChange={(value) => {
-                    setGoal(value)
-                    setSaveState('idle')
-                  }}
-                  error={
-                    showErrors && goal === undefined ? 'Bitte wähle ein Trainingsziel.' : undefined
-                  }
-                  firstInputRef={goalInput}
-                />
-                <details
-                  className="more-settings"
-                  open={showMore}
-                  onToggle={(event) => setShowMore(event.currentTarget.open)}
-                >
-                  <summary>Genauer einstellen (freiwillig)</summary>
-                  <div className="text-field">
-                    <label htmlFor="max_hr">Maximale Herzfrequenz</label>
-                    <p className="hint" id="max_hr-hint">
-                      Wenn du sie nicht kennst, lass das Feld leer.
-                    </p>
-                    <div className="text-field-input">
-                      <input
-                        ref={maxHrInput}
-                        id="max_hr"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        maxLength={3}
-                        value={maxHrText}
-                        aria-describedby={`max_hr-hint${maxHrInvalid ? ' max_hr-error' : ''}`}
-                        aria-invalid={maxHrInvalid}
-                        onChange={(event) => {
-                          setMaxHrText(event.target.value)
-                          setSaveState('idle')
-                        }}
-                      />
-                      <span>Schläge pro Minute</span>
-                    </div>
-                    {maxHrInvalid && (
-                      <p className="error" id="max_hr-error">
-                        Bitte gib eine Zahl von {MIN_MAX_HR} bis {MAX_MAX_HR} ein oder lass das
-                        Feld leer.
-                      </p>
-                    )}
-                  </div>
-                </details>
-              </fieldset>
-
-              <div className="form-actions">
-                <button type="submit" className="button" disabled={saveState === 'saving'}>
-                  {hasSavedProfile ? 'Änderungen speichern' : 'Speichern und weiter zum Import'}
-                </button>
-                <p role="status" className={saveState === 'error' ? 'error' : undefined}>
-                  {saveState === 'saved' && <Notice key={saveCount}>Gespeichert</Notice>}
-                  {saveState === 'error' &&
-                    'Speichern fehlgeschlagen. Deine Auswahl ist noch da, versuche es bitte erneut.'}
-                </p>
-              </div>
-            </form>
-          )}
-        </section>
-
-        <aside className="card muted" aria-labelledby="why-heading">
-          <h2 id="why-heading">Wofür wir das brauchen</h2>
-          <h3>Ziel</h3>
-          <p>
-            Für einen Halbmarathon oder Marathon ergänzt der Coach einen langen Lauf pro Woche, wenn
-            du noch keinen machst.
-          </p>
-          <h3>Maximale Herzfrequenz</h3>
-          <p>
-            Damit erkennt der Coach harte Läufe genauer. Ohne Angabe nimmt er den höchsten Wert aus
+      {section === undefined ? (
+        <>
+          <h1>Dein Profil</h1>
+          <p className="subtitle">
+            Dein Ziel genügt. Wann, wie oft und wie hart du trainierst, erkennt der Coach an
             deinen Läufen.
           </p>
-        </aside>
+        </>
+      ) : (
+        <>
+          <a ref={backLink} className="back-link" href={hrefFor('profil')}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+            Profil
+          </a>
+          {/* Die Karte darunter zeigt den Namen schon als Überschrift. */}
+          <h1 className="visually-hidden">{SECTIONS[position].label}</h1>
+        </>
+      )}
+
+      {/* Jeder Bereich gleitet aus der Richtung herein, in die gewechselt wurde. */}
+      <div key={section ?? 'ueberblick'} className={`profile-section page-enter ${direction}`}>
+        {(section === undefined || section === 'puls') && (
+          <>
+            {loadState === 'loading' && (
+              <section className="card" aria-label="Profil">
+                <Skeleton variant="profile" label="Profil wird geladen …" />
+              </section>
+            )}
+            {loadState === 'error' && (
+              <section className="card" role="alert">
+                <p className="error">
+                  Dein Profil konnte gerade nicht geladen werden. Versuch es gleich noch einmal.
+                </p>
+                <button type="button" className="button secondary" onClick={retryLoading}>
+                  Erneut versuchen
+                </button>
+              </section>
+            )}
+            {loadState === 'ready' && section === undefined && (
+              <Overview profile={profile} onSave={save} />
+            )}
+            {loadState === 'ready' && section === 'puls' && (
+              <div className="with-sidebar">
+                <HeartRateSettings
+                  profile={profile}
+                  onSaved={setProfile}
+                  onSave={async (changes) => {
+                    await save(changes)
+                  }}
+                />
+                <aside className="card muted" aria-labelledby="zones-why-heading">
+                  <h2 id="zones-why-heading">Wofür die Zonen sind</h2>
+                  <h3>Maximaler Puls</h3>
+                  <p>
+                    Damit erkennt der Coach harte Läufe genauer. Ohne Angabe nimmt er den höchsten
+                    Wert aus deinen Läufen.
+                  </p>
+                  <h3>Zonen</h3>
+                  <p>
+                    Bei jedem Lauf siehst du, wie lange du in welcher Zone warst, und unter
+                    Fortschritt die Verteilung pro Woche. So erkennst du, ob deine lockeren Läufe
+                    wirklich locker waren.
+                  </p>
+                </aside>
+              </div>
+            )}
+          </>
+        )}
+
+        {section === 'ki' && <AiSettings />}
+
+        {section === 'garmin' && <GarminSettings />}
       </div>
+    </>
+  )
+}
 
-      <AiSettings onLoaded={() => setIsAiLoaded(true)} />
+function Overview({
+  profile,
+  onSave,
+}: {
+  profile: ProfileView | null
+  onSave: (changes: Partial<Profile>) => Promise<ProfileView>
+}) {
+  const [goal, setGoal] = useState<Goal | undefined>(profile?.goal)
+  const [showError, setShowError] = useState(false)
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  // Jedes Speichern zeigt die Bestätigung neu.
+  const [saveCount, setSaveCount] = useState(0)
+  const [ai, setAi] = useState<AiStatus>()
+  const [garmin, setGarmin] = useState<GarminStatus>()
+  const goalInput = useRef<HTMLInputElement>(null)
+  const isFirst = profile === null
 
-      <GarminSettings />
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchAiSettings(controller.signal).then(setAi, () => {})
+    fetchGarmin(controller.signal).then(setGarmin, () => {})
+    return () => controller.abort()
+  }, [])
 
-      <section className="card your-data" aria-labelledby="data-heading">
-        <h2 id="data-heading">Deine Daten</h2>
-        <p>
-          Hier löschst du alles, was die App über dich gespeichert hat: dein Profil, deine Läufe
-          mit Strecken und Messpunkten, deine Anpassungen und Hinweise an den Coach, dein
-          Feedback, deine Einstellungen zur KI und die Verbindung zu Garmin. Danach startest du
-          wie beim ersten Öffnen.
-        </p>
+  async function saveGoal(value: Goal) {
+    setSaveState('saving')
+    try {
+      await onSave({ goal: value })
+    } catch {
+      setSaveState('error')
+      return
+    }
+    setSaveState('saved')
+    setSaveCount((count) => count + 1)
+  }
+
+  async function saveFirst() {
+    if (goal === undefined) {
+      setShowError(true)
+      goalInput.current?.focus()
+      return
+    }
+    await saveGoal(goal)
+    // Wer während des Speicherns die Seite gewechselt hat, wird nicht umgeleitet.
+    if (currentRoute() === 'profil') navigateTo('import')
+  }
+
+  return (
+    <>
+      <section className="card goal-card" aria-label="Trainingsziel">
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            void saveFirst()
+          }}
+        >
+          {/* Während des Speicherns gesperrt, damit Anzeige und Gespeichertes übereinstimmen. */}
+          <fieldset className="plain" disabled={saveState === 'saving'}>
+            <ChoiceGroup
+              name="goal"
+              legend="Dein Ziel"
+              variant="cards"
+              choices={GOALS}
+              value={goal}
+              onChange={(value) => {
+                setGoal(value)
+                setSaveState('idle')
+                // Ein vorhandenes Profil speichert die Wahl sofort.
+                if (!isFirst) void saveGoal(value)
+              }}
+              error={showError && goal === undefined ? 'Bitte wähle ein Trainingsziel.' : undefined}
+              firstInputRef={goalInput}
+            />
+          </fieldset>
+          <div className="form-actions">
+            {isFirst && (
+              <button type="submit" className="button" disabled={saveState === 'saving'}>
+                Speichern und weiter zum Import
+              </button>
+            )}
+            <p role="status" className={saveState === 'error' ? 'error' : undefined}>
+              {saveState === 'saved' && <Notice key={saveCount}>Ziel gespeichert</Notice>}
+              {saveState === 'error' &&
+                'Speichern fehlgeschlagen. Deine Auswahl ist noch da, versuche es bitte erneut.'}
+            </p>
+          </div>
+        </form>
+      </section>
+
+      <ul className="profile-tiles">
+        <li>
+          <a className="profile-tile" href={hrefFor('profil', 'puls')} data-section="puls">
+            <span className="tile-title">Puls & Zonen</span>
+            {profile?.zones ? (
+              <>
+                <span className="tile-value">
+                  {profile.zones.max_hr}
+                  <span className="tile-unit"> max. Puls</span>
+                </span>
+                <ZoneBand upper={profile.zones.upper} maxHr={profile.zones.max_hr} />
+                <span className="tile-note">5 Zonen, {ZONE_SOURCES[profile.zones.source]}</span>
+              </>
+            ) : (
+              <>
+                <span className="tile-value">–</span>
+                <span className="tile-note">Noch keine Zonen. Trag deinen maximalen Puls ein.</span>
+              </>
+            )}
+          </a>
+        </li>
+        <li>
+          <a className="profile-tile" href={hrefFor('profil', 'ki')} data-section="ki">
+            <span className="tile-title">KI im Coach</span>
+            <span className="tile-value">
+              <StatusDot on={!!ai?.enabled && ai.available} />
+              {!ai ? '…' : !ai.available ? 'Nicht eingerichtet' : ai.enabled ? 'An' : 'Aus'}
+            </span>
+            <span className="tile-note">
+              {ai?.enabled && ai.available
+                ? 'Erklärt Empfehlungen und liest Hinweise an den Coach.'
+                : 'Empfehlungen gibt es auch ohne KI, nur ohne eigene Worte.'}
+            </span>
+          </a>
+        </li>
+        <li>
+          <a className="profile-tile" href={hrefFor('profil', 'garmin')} data-section="garmin">
+            <span className="tile-title">Garmin Connect</span>
+            <span className="tile-value">
+              <StatusDot on={!!garmin?.connected} />
+              {!garmin ? '…' : garmin.connected ? 'Verbunden' : 'Nicht verbunden'}
+            </span>
+            <span className="tile-note">
+              {garmin?.connected
+                ? garmin.last_fetch_at
+                  ? `Zuletzt abgerufen am ${formatLongDate(garmin.last_fetch_at)}.`
+                  : 'Noch nicht abgerufen.'
+                : 'Holt deine Läufe direkt von der Uhr, ohne Dateien.'}
+            </span>
+          </a>
+        </li>
+      </ul>
+
+      <section className="your-data" aria-labelledby="data-heading">
+        <div>
+          <h2 id="data-heading">Deine Daten</h2>
+          <p>
+            Löscht alles, was die App über dich gespeichert hat: Profil, Läufe, Hinweise an den
+            Coach, Feedback, Einstellungen zur KI und die Verbindung zu Garmin.
+          </p>
+        </div>
         <ConfirmDelete
           label="Alle Daten löschen"
           question="Wirklich alle Daten löschen?"
@@ -247,6 +354,29 @@ function ProfilePage() {
         </ConfirmDelete>
       </section>
     </>
+  )
+}
+
+function StatusDot({ on }: { on: boolean }) {
+  return <span className={`status-dot${on ? ' on' : ''}`} aria-hidden="true" />
+}
+
+/** Die Zonen als schmales Band, jede so breit wie ihr Bereich. */
+function ZoneBand({ upper, maxHr }: { upper: number[]; maxHr: number }) {
+  const ranges = zoneRanges(upper, maxHr)
+  const start = Math.round(maxHr * 0.5)
+  return (
+    <span className="tile-zones" aria-hidden="true">
+      {ranges.map((range, index) => (
+        <span
+          key={index}
+          style={{
+            flexGrow: Math.max(range.high - Math.max(range.low, start), 1),
+            background: zoneColor(index),
+          }}
+        />
+      ))}
+    </span>
   )
 }
 

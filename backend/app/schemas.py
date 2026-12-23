@@ -3,12 +3,13 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from app.activity_import.types import MAX_NAME_LENGTH
 from app.coach.choices import MAX_TEXT_LENGTH as MAX_NOTE_LENGTH
 from app.coach.rules import ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
 from app.coach.workouts import Focus
+from app.coach.zones import ZoneSource, is_valid
 from app.coach.training import RunKind
 
 Goal = Literal["10k", "half_marathon", "marathon", "fitness"]
@@ -21,6 +22,42 @@ class ProfileData(BaseModel):
 
     goal: Goal
     max_hr: MaxHeartRate | None = None
+    # Obergrenzen der Pulszonen 1 bis 4, aufsteigend (US-22). null: geschätzt aus dem
+    # maximalen Puls.
+    hr_zones: list[Annotated[int, Field(strict=True)]] | None = None
+    # Nur mit hr_zones: selbst eingetragen oder von Garmin übernommen.
+    hr_zones_source: Literal["custom", "garmin"] | None = None
+
+    @model_validator(mode="after")
+    def _check_zones(self) -> "ProfileData":
+        if self.hr_zones is None:
+            self.hr_zones_source = None
+            return self
+        if not is_valid(self.hr_zones, self.max_hr):
+            raise ValueError("Die Zonen müssen aufsteigen und unter dem maximalen Puls liegen.")
+        self.hr_zones_source = self.hr_zones_source or "custom"
+        return self
+
+
+class ZonesData(BaseModel):
+    """Die geltenden Pulszonen, siehe app/coach/zones.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    # Obergrenzen der Zonen 1 bis 4. Zone 5 reicht bis max_hr.
+    upper: list[int]
+    max_hr: int
+    source: ZoneSource
+
+
+class ProfileView(ProfileData):
+    """Das Profil mit dem, was die App daraus ableitet."""
+
+    hr_zones_synced_at: datetime | None = None
+    # Höchster gehaltener Puls aus den Läufen. Gilt, solange max_hr fehlt.
+    measured_max_hr: int | None = None
+    # None, wenn es weder eigene Zonen noch einen maximalen Puls gibt.
+    zones: ZonesData | None = None
 
 
 class ImportResult(BaseModel):
@@ -114,6 +151,9 @@ class ActivityDetailData(BaseModel):
     segments: list[SegmentData] | None
     pauses: list[PauseData]
     max_hr: int | None
+    # Pulszonen und Sekunden pro Zone (US-22). None ohne Puls oder ohne Zonen.
+    zones: ZonesData | None = None
+    zone_seconds: list[float] | None = None
     # Schritte pro Minute.
     avg_cadence_spm: int | None
     elevation_gain_m: float | None
@@ -145,12 +185,15 @@ class ProgressWeekData(BaseModel):
     # null, wenn kein Lauf der Woche Höhenmeter hat.
     elevation_gain_m: float | None
     runs: list[ProgressRunData]
+    # Sekunden pro Pulszone aller Läufe der Woche. None, wenn keiner Puls hat.
+    zone_seconds: list[float] | None = None
 
 
 class ProgressData(BaseModel):
     today: date
     # Vom ersten Lauf bis zur laufenden Woche, mindestens zwölf. Die älteste zuerst.
     weeks: list[ProgressWeekData]
+    zones: ZonesData | None = None
 
 
 class IntervalsData(BaseModel):
