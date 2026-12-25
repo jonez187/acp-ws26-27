@@ -281,6 +281,7 @@ def test_complete_answer(client: TestClient) -> None:
         },
         "alternatives": [],
         "facts": ["Gestern: 45 min, hart", "Wenn du trotzdem laufen möchtest, geht ein kurzer lockerer Lauf."],
+        "plan_problem": None,
     }
     assert [item["kind"] for item in content["used_runs"]] == ["hard"]
     assert content["last_run"]["kind"] == "hard"

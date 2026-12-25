@@ -17,7 +17,7 @@ from app.ai_client import ChatClient, client_from_env
 from app.config import get_db_path
 from app.database import check_db, create_db_engine, init_db
 from app.garmin_client import GarminClient, PersonalApiClient
-from app.routers import activities, ai, data, garmin, profile, progress, today
+from app.routers import activities, ai, data, garmin, plan, profile, progress, today
 
 
 def create_app(
@@ -50,6 +50,7 @@ def create_app(
     app.include_router(activities.router)
     app.include_router(progress.router)
     app.include_router(today.router)
+    app.include_router(plan.router)
     app.include_router(ai.router)
     app.include_router(data.router)
     app.include_router(garmin.router)

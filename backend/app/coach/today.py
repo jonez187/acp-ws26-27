@@ -1,16 +1,19 @@
 """Stellt zusammen, was die Seite "Heute" zeigt."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from app.coach.choices import Note, is_still_valid
+from app.coach.planned import Plan, active_plan, with_usual_days
 from app.coach.preview import PreviewDay, week_preview
 from app.coach.rules import (
     ProposalChoice,
     Reaction,
     Recommendation,
+    Session,
     SessionKind,
+    expected_session,
     for_wish,
     recommend,
 )
@@ -74,6 +77,15 @@ class Today:
     # Voraussichtliche Einheiten nach dem Tag der Empfehlung bis Sonntag (US-28).
     preview: list[PreviewDay]
     last_run: RunSummary
+    # Eigene Planung (US-33): ob sich schon etwas planen lässt, ob nach Sonntag etwas selbst
+    # geplant ist und was für die Planung gebraucht wird, siehe app/coach/planning.py.
+    can_plan: bool
+    has_later_plan: bool
+    history: History
+    plan: Plan
+    # Was die Regeln ohne Hinweis, Rückmeldung und Entscheidung vorschlagen.
+    coach_session: Session
+    decided_days: Collection[date]
 
 
 def build_today(
@@ -86,11 +98,13 @@ def build_today(
     reactions: Mapping[date, Reaction] | None = None,
     planned: Mapping[date, Intervals] | None = None,
     notes: Mapping[date, Note] | None = None,
+    plan: Plan | None = None,
 ) -> Today | None:
     """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners.
 
     choices, reactions, notes: Entscheidungen zu Vorschlägen, Rückmeldungen und Hinweise
-    zum Tag. Sie gelten nur für ihren Tag. planned: an einem Tag geplante Intervalle.
+    zum Tag. Sie gelten nur für ihren Tag. planned: an einem Tag geplante Intervalle. plan: die
+    eigene Planung, auch vergangener Tage.
     """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     current = [run for run in stored if run.start_time <= now]
@@ -101,7 +115,9 @@ def build_today(
 
     today = now.astimezone(timezone).date()
     is_today = runs[-1].day < today
+    runs = with_usual_days(runs, plan or {})
     history = History(today if is_today else today + timedelta(days=1), runs)
+    plan = active_plan(plan or {}, history)
     summaries = [
         RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run), run.part_ids)
         for run in runs
@@ -113,9 +129,11 @@ def build_today(
     choice = (choices or {}).get(history.day)
     decided = set(choices or {})
     reaction = (reactions or {}).get(history.day)
-    recommendation = recommend(goal, history, is_today, choice, reaction, decided)
+    recommendation = recommend(goal, history, is_today, choice, reaction, decided, plan)
     without_reaction = (
-        recommend(goal, history, is_today, choice, decided_days=decided) if reaction else recommendation
+        recommend(goal, history, is_today, choice, None, decided, plan)
+        if reaction
+        else recommendation
     )
     note = (notes or {}).get(history.day)
     if note and not is_still_valid(note, recommendation):
@@ -124,7 +142,7 @@ def build_today(
         proposal = recommendation.proposal
         if proposal and note.session == proposal.session and note.session != note.planned:
             # Die KI hat das Angebot der Regeln gewählt. Begründet wird es wie angenommen.
-            recommendation = recommend(goal, history, is_today, "accept", reaction, decided)
+            recommendation = recommend(goal, history, is_today, "accept", reaction, decided, plan)
         elif note.session != recommendation.session:
             recommendation = for_wish(recommendation, history, note.session)
         # Entschieden ist mit dem Hinweis, ein offener Vorschlag stünde nur im Weg.
@@ -142,8 +160,18 @@ def build_today(
         note=note,
         used_runs=[run for run in summaries if run.id in used_ids],
         week=week,
-        preview=week_preview(goal, history, recommendation, days[-1], decided),
+        preview=week_preview(goal, history, recommendation, days[-1], decided, plan),
         last_run=summaries[-1],
+        can_plan=recommendation.rule != "too_little_data",
+        has_later_plan=any(
+            row.is_own and row.kind != "rest"
+            for day, row in plan.items()
+            if day > max(days[-1], history.day)
+        ),
+        history=history,
+        plan=plan,
+        coach_session=expected_session(goal, history, decided, plan),
+        decided_days=decided,
     )
 
 

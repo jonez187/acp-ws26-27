@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from app.activity_import.types import MAX_NAME_LENGTH
 from app.coach.choices import MAX_TEXT_LENGTH as MAX_NOTE_LENGTH
-from app.coach.rules import ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
+from app.coach.planned import PlanKind
+from app.coach.rules import PlanLevel, ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
 from app.coach.workouts import Focus
 from app.coach.zones import ZoneSource, is_valid
 from app.coach.training import RunKind
@@ -233,6 +234,8 @@ class RecommendationData(BaseModel):
     # Höchstens so belastend wie die Empfehlung, die belastendste zuerst.
     alternatives: list[SessionData]
     facts: list[str]
+    # Warum die eigene Planung für diesen Tag nicht mehr geht (US-33). null, wenn sie gilt.
+    plan_problem: str | None
 
 
 class ProposalData(BaseModel):
@@ -345,6 +348,8 @@ class PreviewDayData(BaseModel):
 
     day: date
     session: SessionData
+    # Selbst geplant, anders als der Coach es vorgeschlagen hatte (US-33).
+    is_own: bool
 
 
 class TodayContent(BaseModel):
@@ -372,8 +377,110 @@ class TodayContent(BaseModel):
     # Rhythmus und bei zu wenig Daten.
     preview: list[PreviewDayData]
     last_run: RunSummaryData
+    # Ob sich die nächsten Tage planen lassen, und ob nach Sonntag schon etwas geplant ist (US-33).
+    can_plan: bool
+    has_later_plan: bool
     # Die Läufe aus used_runs und last_run mit Namen und Streckenform.
     activities: list[ActivityData]
+
+
+class VerdictData(BaseModel):
+    """Wie gut eine Planung passt (US-33), siehe app/coach/planning.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    level: PlanLevel
+    reason: str | None
+
+
+class PlanDayData(BaseModel):
+    day: date
+    kind: PlanKind
+    session: SessionData
+    # Was der Coach vorgeschlagen hatte. Weicht kind davon ab, ist der Tag selbst geplant.
+    coach_kind: PlanKind
+
+
+class PlanAfterData(BaseModel):
+    """Ein Tag nach den planbaren, voraussichtlich."""
+
+    day: date
+    kind: PlanKind
+    # lost: Diese übliche Einheit fällt durch die Planung aus. own: Sie wurde hierher gelegt.
+    state: Literal["expected", "lost", "own"]
+
+
+class PlanMoveData(BaseModel):
+    """Was passiert, wenn zwei Tage ihre Einheiten tauschen."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    days: tuple[date, date]
+    verdict: VerdictData
+
+
+class PlanChangeData(BaseModel):
+    """Was passiert, wenn ein Tag so geändert wird."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    kind: PlanKind
+    verdict: VerdictData
+
+
+class PlannedLater(BaseModel):
+    """Eine Einheit, die auf einen Tag nach den planbaren gelegt wurde."""
+
+    day: date
+    kind: Literal["hard", "long"]
+
+
+class PlanUpdate(BaseModel):
+    """Die ganze Planung. Der Client schickt immer alle Tage, zum Rückgängigmachen den Stand
+    davor."""
+
+    # Erster Tag, wie er zu sehen war.
+    day: date
+    kinds: Annotated[list[PlanKind], Field(min_length=7, max_length=7)]
+    later: Annotated[list[PlannedLater], Field(max_length=2)] = []
+    # Tag, auf den etwas verschoben wurde. Geht es nicht, bleibt er bei der Lösung unverändert.
+    target: date | None = None
+
+
+class PlanSolutionData(BaseModel):
+    """Eine zweite Einheit, die verschoben wird, damit die Planung passt."""
+
+    kind: PlanKind
+    day: date
+    # Die ganze Planung damit.
+    kinds: list[PlanKind]
+    later: list[PlannedLater]
+
+
+class PlanData(BaseModel):
+    """Die nächsten 7 Tage zum Planen und die 7 danach (US-33)."""
+
+    today: date
+    days: list[PlanDayData]
+    after: list[PlanAfterData]
+    later: list[PlannedLater]
+    verdict: VerdictData
+    # Zu einem Hinweis auf eine Einheit, die ausfällt. null: keine gefunden oder nicht nötig.
+    solution: PlanSolutionData | None
+    # Geplante Einheiten, die inzwischen nicht mehr gehen, mit Grund.
+    problems: list[PlanChangeData]
+    # Ob etwas vom Vorschlag des Coaches abweicht.
+    is_own: bool
+    moves: list[PlanMoveData]
+    changes: list[PlanChangeData]
+
+
+class PlanResult(BaseModel):
+    plan: PlanData
+    # Warum die Änderung nicht geht, dann ist plan unverändert. null: übernommen.
+    rejected: VerdictData | None = None
+    solution: PlanSolutionData | None = None
 
 
 class ExplanationData(BaseModel):

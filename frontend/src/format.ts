@@ -34,6 +34,12 @@ export function formatShortDay(day: string): string {
   return `${formatShortWeekday(day)}, ${dayMonthFormat.format(parseDay(day))}`.replace(/\.?$/, '.')
 }
 
+/** "2026-12-01" → "1.12.", so wie in den Texten der Regeln */
+export function formatDayMonth(day: string): string {
+  const [, month, date] = day.split('-').map(Number)
+  return `${date}.${month}.`
+}
+
 /** "2026-12-01" → "Dienstag, 1. Dezember" */
 export function formatLongDay(day: string): string {
   return longDayFormat.format(parseDay(day))

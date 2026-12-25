@@ -26,6 +26,29 @@ export function activityHref(id: number, from?: 'fortschritt' | 'heute'): string
   return hrefFor('aktivitaeten', from ? `${id}/${from}` : String(id))
 }
 
+/** Die nächsten 7 Tage planen (US-33). Mit day ist der Tag schon ausgewählt. */
+export function planHref(day?: string): string {
+  return hrefFor('heute', day ? `planen/${day}` : 'planen')
+}
+
+/** Der Tag aus planHref. */
+export function plannedDay(): string | undefined {
+  return hashParts()[2] || undefined
+}
+
+let wasPlanning = false
+
+export function rememberPlanning(): void {
+  wasPlanning = true
+}
+
+/** Ob man gerade von der Planung kommt. Gilt einmal. */
+export function takePlanning(): boolean {
+  const result = wasPlanning
+  wasPlanning = false
+  return result
+}
+
 /** Von wo ein Lauf geöffnet wurde, siehe activityHref. */
 export function openedFrom(): string | undefined {
   return hashParts()[2] || undefined

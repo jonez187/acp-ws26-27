@@ -1,10 +1,13 @@
 """Der eigene Wochenrhythmus: An welchen Wochentagen wird üblicherweise wie gelaufen?"""
 
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import cached_property
 from typing import Literal
 
+from app.coach.planned import Plan, PlanKind
 from app.coach.training import History, Run, RunKind
 
 # mixed: Es wird gelaufen, aber mal so und mal so. off: Es wird nicht gelaufen.
@@ -31,6 +34,12 @@ MAKE_UP_DAYS = 2
 _BY_EFFORT: list[RunKind] = ["hard", "long", "unknown", "easy"]
 # Für den langen Lauf, den das Ziel ergänzt: am liebsten Samstag, dann Sonntag, Freitag.
 _LONG_RUN_WEEKDAYS = [5, 6, 4, 3, 2, 1, 0]
+_PLANNED_HABITS: Mapping[PlanKind, Habit] = {
+    "rest": "off",
+    "easy": "easy",
+    "long": "long",
+    "hard": "hard",
+}
 
 
 @dataclass(frozen=True)
@@ -42,6 +51,8 @@ class MissedSession:
 @dataclass(frozen=True)
 class Rhythm:
     history: History
+    # Eigene Planung (US-33). Sie ändert den Rhythmus nicht, geht an kommenden Tagen aber vor.
+    plan: Plan = field(default_factory=dict)
 
     @cached_property
     def habits(self) -> dict[int, Habit]:
@@ -55,7 +66,7 @@ class Rhythm:
         fixed = {
             weekday for weekday, habit in self.habits.items() if habit not in ("off", "mixed")
         }
-        runs = self.history.between(1, 7 * RECENT_WEEKS)
+        runs = self.history.at_usual_days.between(1, 7 * RECENT_WEEKS)
         on_fixed_days = [run for run in runs if run.day.weekday() in fixed]
         return len(fixed) >= MIN_FIXED_DAYS and len(on_fixed_days) >= MIN_SHARE * len(runs)
 
@@ -64,21 +75,36 @@ class Rhythm:
         return self.after(0)
 
     def after(self, days: int) -> Habit:
-        """Gewohnheit so viele Tage nach der Empfehlung, 0 ist der Tag selbst."""
-        return self.habits[(self.history.day.weekday() + days) % 7]
+        """Gewohnheit so viele Tage nach der Empfehlung, 0 ist der Tag selbst. Für kommende Tage
+        geht die eigene Planung vor."""
+        day = self.history.day + timedelta(days=days)
+        if days > 0 and day in self.plan:
+            return _PLANNED_HABITS[self.plan[day].kind]
+        return self.habits[day.weekday()]
+
+    @property
+    def tomorrow(self) -> Habit | None:
+        """Was am Tag nach der Empfehlung ansteht, None ohne Rhythmus und Planung."""
+        is_planned = self.history.day + timedelta(days=1) in self.plan
+        return self.after(1) if self.exists or is_planned else None
 
     def runs_behind(self, weekday: int, kind: Habit | None = None) -> list[Run]:
         """Läufe an diesem Wochentag, auf Wunsch nur die einer Art."""
-        return [
-            run
-            for run in self.history.between(1, 7 * MEMORY_WEEKS)
+        ids = {
+            run.id
+            for run in self.history.at_usual_days.between(1, 7 * MEMORY_WEEKS)
             if run.day.weekday() == weekday and (kind is None or self._kind([run]) == kind)
-        ]
+        }
+        runs = [run for run in self.history.runs if run.id in ids]
+        # Verschobene Läufe zählen mit, als Beispiel für den Wochentag taugen sie nicht.
+        return [run for run in runs if run.day.weekday() == weekday] or runs
 
     def was_moved_forward(self, kind: DemandingKind, days_before: int = 0) -> bool:
         """Ist diese Einheit schon an einem anderen Tag kurz davor gelaufen worden?"""
         return any(
-            self._has(kind, days) and not self._is_habit(kind, days)
+            self._has(kind, days)
+            and not self._is_habit(kind, days)
+            and not self._was_moved_back(kind, days, days_before)
             for days in range(days_before + 1, days_before + MOVED_DAYS + 1)
         )
 
@@ -90,11 +116,28 @@ class Rhythm:
             for kind in kinds:
                 if (
                     self._is_habit(kind, days)
+                    and not self._was_replanned(days)
                     and not any(self._has(kind, later) for later in range(1, days + 1))
                     and not self.was_moved_forward(kind, days)
                 ):
                     return MissedSession(kind, days)
         return None
+
+    def _was_moved_back(self, kind: DemandingKind, days: int, days_before: int) -> bool:
+        """Eine harte Einheit, die vor so vielen Tagen nachgeholt wurde, ersetzt nicht die
+        nächste, wenn dazwischen genug Abstand liegt. Für lange Läufe reicht er nie."""
+        return (
+            kind == "hard"
+            and days - days_before == MOVED_DAYS
+            and any(run.usual_day and run.usual_day < run.day for run in self.history.on(days))
+        )
+
+    def _was_replanned(self, days_before: int) -> bool:
+        """Wurde die Einheit dieses Tages verschoben oder gestrichen? Dann fehlt sie nicht."""
+        day = self.history.day - timedelta(days=days_before)
+        return (day in self.plan and self.plan[day].is_own) or any(
+            row.from_day == day for row in self.plan.values()
+        )
 
     def long_run_weekday(self) -> int | None:
         """Wochentag für einen langen Lauf, den es im Rhythmus noch nicht gibt."""
@@ -105,9 +148,11 @@ class Rhythm:
         return None
 
     def _habit(self, days_before: int) -> Habit:
-        occurrences = [self.history.on(days_before + 7 * week) for week in range(MEMORY_WEEKS)]
-        recent = [self._kind(runs) for runs in occurrences[:RECENT_WEEKS] if runs]
-        kept = [self._kind(runs) for runs in occurrences if runs]
+        history = self.history.at_usual_days
+        occurrences = [history.on(days_before + 7 * week) for week in range(MEMORY_WEEKS)]
+        found = [self._kind(runs) if runs else None for runs in occurrences]
+        recent = [kind for kind in found[:RECENT_WEEKS] if kind]
+        kept = [kind for kind in found if kind]
         if len(recent) < MIN_SAME and len(kept) < MIN_KEPT:
             # Ein Lauf in der letzten Woche kann der Anfang eines neuen Rhythmus sein.
             return "mixed" if occurrences[0] else "off"

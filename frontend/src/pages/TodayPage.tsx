@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   decideAlternative,
   decideProposal,
@@ -20,7 +20,8 @@ import RecommendationFeedback from '../components/RecommendationFeedback'
 import SessionCard from '../components/SessionCard'
 import WeekStrip from '../components/WeekStrip'
 import { formatDistance, formatLongDay } from '../format'
-import { hrefFor } from '../routing'
+import { nextPlan, nextToday } from '../preload'
+import { currentSection, hrefFor, takePlanning } from '../routing'
 import Skeleton from '../components/Skeleton'
 import TrackMark from '../components/TrackMark'
 
@@ -51,6 +52,14 @@ function Content(props: ContentProps) {
   const [seen, setSeen] = useState<{ key: string; source: 'ai' | 'rules' } | null>(null)
   const key = content.recommendation_key
   const textSource: TextSource = seen?.key === key ? seen.source : null
+
+  // Zurück von der Planung geht es bei der Woche weiter.
+  const planLink = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (!takePlanning()) return
+    planLink.current?.scrollIntoView({ block: 'center' })
+    planLink.current?.focus({ preventScroll: true })
+  }, [])
 
   return (
     <>
@@ -104,6 +113,9 @@ function Content(props: ContentProps) {
           day={content.day}
           session={recommendation.session.kind}
           preview={content.preview}
+          canPlan={content.can_plan}
+          hasLaterPlan={content.has_later_plan}
+          planLink={planLink}
         />
       </section>
 
@@ -124,13 +136,29 @@ function Content(props: ContentProps) {
 }
 
 function TodayPage() {
-  const [state, setState] = useState<LoadState>({ kind: 'loading' })
+  const [state, setState] = useState<LoadState>(() => {
+    const today = nextToday.get()
+    return today ? { kind: 'ready', today } : { kind: 'loading' }
+  })
   const [attempt, setAttempt] = useState(0)
+
+  function show(today: Today) {
+    setState({ kind: 'ready', today })
+    // Die Planung ändert sich mit und soll beim Öffnen gleich da sein.
+    if (today.content?.can_plan) nextPlan.start()
+  }
+
+  useEffect(() => {
+    return () => {
+      nextToday.clear()
+      if (currentSection() !== 'planen') nextPlan.clear()
+    }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     fetchToday(controller.signal)
-      .then((today) => setState({ kind: 'ready', today }))
+      .then(show)
       .catch(() => {
         if (!controller.signal.aborted) setState({ kind: 'error' })
       })
@@ -148,18 +176,18 @@ function TodayPage() {
       <Content
         content={content}
         onDecide={async (choice) => {
-          setState({ kind: 'ready', today: await decideProposal(content.day, choice) })
+          show(await decideProposal(content.day, choice))
         }}
         onReact={async (reaction) => {
-          setState({ kind: 'ready', today: await saveReaction(content.day, reaction) })
+          show(await saveReaction(content.day, reaction))
         }}
         onNote={async (text) => {
           const { result, today } = await saveNote(content.day, text)
-          setState({ kind: 'ready', today })
+          show(today)
           return result
         }}
         onDecideAlternative={async (accept) => {
-          setState({ kind: 'ready', today: await decideAlternative(content.day, accept) })
+          show(await decideAlternative(content.day, accept))
         }}
         onRate={async (rating, comment, source) => {
           const key = content.recommendation_key
