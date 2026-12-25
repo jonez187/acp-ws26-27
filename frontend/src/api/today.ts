@@ -29,6 +29,8 @@ export type Recommendation = {
   /** Höchstens so belastend wie die Empfehlung, die belastendste zuerst. */
   alternatives: Session[]
   facts: string[]
+  /** Warum die eigene Planung für diesen Tag nicht mehr geht. null, wenn sie gilt. */
+  plan_problem: string | null
 }
 
 export type ProposalChoice = 'accept' | 'decline'
@@ -103,6 +105,8 @@ export type WeekDay = {
 export type PreviewDay = {
   day: string
   session: Session
+  /** Selbst geplant, anders als vom Coach vorgeschlagen (US-33). */
+  is_own: boolean
 }
 
 export type TodayContent = {
@@ -129,6 +133,10 @@ export type TodayContent = {
    * und bei zu wenig Daten.
    */
   preview: PreviewDay[]
+  /** Ob sich die nächsten Tage planen lassen (US-33). */
+  can_plan: boolean
+  /** Ob nach Sonntag schon etwas selbst geplant ist. */
+  has_later_plan: boolean
   last_run: RunSummary
   /** Die Läufe aus used_runs und last_run mit Namen und Streckenform. */
   activities: Activity[]

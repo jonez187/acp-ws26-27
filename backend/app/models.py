@@ -120,6 +120,22 @@ class DayReaction(Base):
     reaction: Mapped[str]
 
 
+class DayPlan(Base):
+    """Selbst geplanter Tag (US-33), siehe app/coach/planned.py.
+
+    Bleibt gespeichert, weil verschobene Läufe für den Rhythmus an ihrem ursprünglichen Tag zählen.
+    """
+
+    __tablename__ = "day_plan"
+
+    day: Mapped[date] = mapped_column(primary_key=True)
+    # rest, easy, long oder hard.
+    kind: Mapped[str]
+    coach_kind: Mapped[str]
+    from_day: Mapped[date | None]
+    since: Mapped[date]
+
+
 class PlannedWorkout(Base):
     """Intervalle, die an einem Tag angenommen oder bestätigt wurden (US-17).
 

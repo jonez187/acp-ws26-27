@@ -109,6 +109,8 @@ class Run:
     # Bei einer Einheit aus mehreren Aufzeichnungen ihre ids, die älteste zuerst. id ist die
     # wichtigste.
     part_ids: tuple[int, ...] = ()
+    # Ursprünglicher Tag eines verschobenen Laufs, siehe app/coach/planned.py (US-33).
+    usual_day: date | None = None
 
     @property
     def parts(self) -> int:
@@ -389,10 +391,34 @@ class History:
 
     def between(self, first: int, last: int) -> list[Run]:
         """Läufe von `first` bis `last` Tage vor der Empfehlung, 1 ist der Vortag."""
-        return [run for run in self.runs if first <= (self.day - run.day).days <= last]
+        return [run for age, run in self._ages if first <= age <= last]
 
     def on(self, days_before: int) -> list[Run]:
-        return self.between(days_before, days_before)
+        return self._by_age.get(days_before, [])
+
+    @cached_property
+    def _ages(self) -> list[tuple[int, Run]]:
+        """Vor wie vielen Tagen jeder Lauf war. Für die Planung wird sehr oft danach gefragt."""
+        return [((self.day - run.day).days, run) for run in self.runs]
+
+    @cached_property
+    def _by_age(self) -> dict[int, list[Run]]:
+        by_age: dict[int, list[Run]] = {}
+        for age, run in self._ages:
+            by_age.setdefault(age, []).append(run)
+        return by_age
+
+    @cached_property
+    def at_usual_days(self) -> "History":
+        """Dieselben Läufe, verschobene an ihrem ursprünglichen Tag (US-33). So zählen sie für
+        Rhythmus und Umfang. Liegt er noch vor uns, zählt der Tag, an dem gelaufen wurde."""
+        if all(run.usual_day is None for run in self.runs):
+            return self
+        runs = [
+            replace(run, day=run.usual_day) if run.usual_day and run.usual_day < self.day else run
+            for run in self.runs
+        ]
+        return History(self.day, sorted(runs, key=lambda run: run.day))
 
     def minutes(self, first: int, last: int) -> float:
         return sum(run.minutes for run in self.between(first, last))

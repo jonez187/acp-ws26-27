@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import type { Ref } from 'react'
 import type { PreviewDay, RunKind, RunSummary, Session, SessionKind, WeekDay } from '../api/today'
 import {
   formatDistance,
@@ -7,7 +7,7 @@ import {
   formatShortWeekday,
   formatWeekdayOnly,
 } from '../format'
-import { activityHref } from '../routing'
+import { activityHref, planHref } from '../routing'
 import { RUN_KINDS, SESSION_LABELS, describeSession, formatMinutes } from '../sessions'
 
 type Props = {
@@ -18,6 +18,11 @@ type Props = {
   session: SessionKind
   /** Voraussichtliche Einheiten nach dem Tag der Empfehlung (US-28). */
   preview: PreviewDay[]
+  /** Ob sich die Tage ab der Empfehlung planen lassen (US-33). */
+  canPlan: boolean
+  /** Ob nach Sonntag schon etwas selbst geplant ist. */
+  hasLaterPlan: boolean
+  planLink: Ref<HTMLAnchorElement>
 }
 
 // Bei mehreren Läufen an einem Tag zählt der anstrengendste.
@@ -39,25 +44,17 @@ function runLines(runs: RunSummary[]): string[] {
 }
 
 /**
- * Die laufende Woche von Montag bis Sonntag: gelaufen, empfohlen und voraussichtlich.
- * Gelaufene Tage führen zum Lauf, voraussichtliche öffnen beim Antippen ihre Details. Beide
- * zeigen beim Drüberfahren und mit der Tastatur, was an dem Tag war oder kommt.
+ * Die laufende Woche von Montag bis Sonntag: gelaufen, empfohlen, voraussichtlich und selbst
+ * geplant. Gelaufene Tage führen zum Lauf, kommende zur Planung. Beide zeigen beim Drüberfahren
+ * und mit der Tastatur, was an dem Tag war oder kommt.
  */
-function WeekStrip({ week, today, day, session, preview }: Props) {
-  const expected = new Map(preview.map((entry) => [entry.day, entry.session]))
-  // Voraussichtlicher Tag, dessen Details nach dem Antippen offen bleiben.
-  const [open, setOpen] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest('.day-details')) {
-        setOpen(null)
-      }
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [open])
+function WeekStrip(props: Props) {
+  const { week, today, day, session, preview, canPlan, hasLaterPlan, planLink } = props
+  const coming = new Map(preview.map((entry) => [entry.day, entry]))
+  const hasOwn = preview.some((entry) => entry.is_own)
+  const ownText = hasOwn
+    ? `von dir geplant${hasLaterPlan ? ', auch nächste Woche' : ''}`
+    : 'nächste Woche von dir geplant'
 
   return (
     <>
@@ -68,23 +65,23 @@ function WeekStrip({ week, today, day, session, preview }: Props) {
           )
           const distance = entry.runs.reduce((sum, run) => sum + run.distance_m, 0)
           const planned = !kind && entry.day === day
-          const later = kind || planned ? undefined : expected.get(entry.day)
-          const lines = kind ? runLines(entry.runs) : later ? sessionLines(later) : []
-          const text = later ? `voraussichtlich ${lines.join(', ')}` : lines.join(', ')
-          const label = `${formatLongDay(entry.day)}: ${text}`
+          const later = kind || planned ? undefined : coming.get(entry.day)
+          const lines = kind ? runLines(entry.runs) : later ? sessionLines(later.session) : []
+          const state = later ? (later.is_own ? 'von dir geplant: ' : 'voraussichtlich ') : ''
+          const label = `${formatLongDay(entry.day)}: ${state}${lines.join(', ')}`
           const pill = kind
             ? `run ${kind}`
             : planned
               ? `planned ${session}`
               : later
-                ? `expected ${later.kind}`
+                ? `${later.is_own ? 'own' : 'expected'} ${later.session.kind}`
                 : ''
           const details = lines.length > 0
           return (
             <li
               key={entry.day}
               aria-current={entry.day === today ? 'date' : undefined}
-              className={details ? `has-details${open === entry.day ? ' open' : ''}` : undefined}
+              className={details || (planned && canPlan) ? 'has-details' : undefined}
             >
               <span aria-hidden="true" className="week-day">
                 {formatShortWeekday(entry.day)}
@@ -102,8 +99,11 @@ function WeekStrip({ week, today, day, session, preview }: Props) {
                   {SESSION_LABELS[session]}
                 </span>
               ) : later ? (
-                <span className="week-value expected" aria-hidden="true">
-                  {SESSION_LABELS[later.kind]}
+                <span
+                  className={`week-value${later.is_own ? '' : ' expected'}`}
+                  aria-hidden="true"
+                >
+                  {SESSION_LABELS[later.session.kind]}
                 </span>
               ) : (
                 <span className="visually-hidden">kein Lauf</span>
@@ -119,18 +119,11 @@ function WeekStrip({ week, today, day, session, preview }: Props) {
                   aria-label={label}
                 />
               )}
-              {later && (
-                <button
-                  type="button"
+              {canPlan && (later || planned) && (
+                <a
                   className="day-details"
-                  aria-label={label}
-                  onClick={(event) => {
-                    // Mit der Maus reicht das Drüberfahren. Offen bleibt nur, was angetippt
-                    // oder per Tastatur geöffnet wurde.
-                    if ((event.nativeEvent as PointerEvent).pointerType === 'mouse') return
-                    setOpen(open === entry.day ? null : entry.day)
-                  }}
-                  onKeyDown={(event) => event.key === 'Escape' && setOpen(null)}
+                  href={planHref(entry.day)}
+                  aria-label={later ? `${label}, planen` : `${formatLongDay(entry.day)} planen`}
                 />
               )}
               {details && (
@@ -145,11 +138,33 @@ function WeekStrip({ week, today, day, session, preview }: Props) {
           )
         })}
       </ol>
-      {preview.length > 0 && (
-        <p className="hint week-expected" aria-hidden="true">
-          <span className="pill expected" />
-          voraussichtlich
-        </p>
+      {(canPlan || preview.length > 0) && (
+        <div className="week-footer">
+          <p className="hint week-legend">
+            {preview.some((entry) => !entry.is_own) && (
+              <span aria-hidden="true">
+                <span className="pill expected" />
+                voraussichtlich
+              </span>
+            )}
+            {(hasOwn || hasLaterPlan) && (
+              <span aria-hidden={!hasLaterPlan}>
+                <span className="pill own" aria-hidden="true" />
+                {ownText}
+              </span>
+            )}
+          </p>
+          {canPlan && (
+            <a ref={planLink} className="button secondary plan-link" href={planHref()}>
+              <svg viewBox="0 0 20 18" width="20" height="18" aria-hidden="true">
+                <path className="easy" d="M3.5 16v-6" />
+                <path className="hard" d="M10 16V7" />
+                <path className="long" d="M16.5 16V3" />
+              </svg>
+              Nächste 7 Tage planen
+            </a>
+          )}
+        </div>
       )}
     </>
   )

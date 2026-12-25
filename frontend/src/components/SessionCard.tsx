@@ -95,6 +95,9 @@ function SessionCard(props: Props) {
           </div>
         )}
         <p className="session-summary">{text.summary}</p>
+        {recommendation.plan_problem && !note && (
+          <p className="session-plan-problem">{recommendation.plan_problem}</p>
+        )}
       </div>
 
       <DayReaction

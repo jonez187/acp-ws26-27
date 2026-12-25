@@ -12,6 +12,14 @@ from datetime import date, timedelta
 from statistics import median_low
 from typing import Literal, cast
 
+from app.coach.planned import (
+    Plan,
+    PlanKind,
+    PlannedDay,
+    matches,
+    plan_kind,
+    single_added_run,
+)
 from app.coach.rhythm import DemandingKind, Habit, Rhythm
 from app.coach.workouts import FOCUS_NAMES, Focus, Workout, next_workout, other_focus
 from app.coach.training import (
@@ -52,11 +60,13 @@ RuleId = Literal[
     "easy",
     "make_up",
     "hard_offer",
+    "planned",
     "unwell",
     "less_time",
 ]
 ProposalKind = Literal["make_up", "offer", "short"]
 ProposalChoice = Literal["accept", "decline"]
+PlanLevel = Literal["fits", "not_ideal", "impossible"]
 # Rückmeldung zur Empfehlung eines Tages. fits: Die Empfehlung passt so.
 Reaction = Literal["fits", "less_time", "unwell"]
 
@@ -118,6 +128,19 @@ _KIND_NAMES: dict[SessionKind, str] = {
     "hard": "hart",
 }
 
+_PLAN_NAMES: dict[PlanKind, str] = {
+    "rest": "Pause",
+    "easy": "ein lockerer Lauf",
+    "long": "ein langer Lauf",
+    "hard": "eine harte Einheit",
+}
+_MOVED_NAMES: dict[PlanKind, str] = {
+    "rest": "die Pause",
+    "easy": "den lockeren Lauf",
+    "long": "den langen Lauf",
+    "hard": "die harte Einheit",
+}
+
 
 @dataclass(frozen=True)
 class Session:
@@ -175,6 +198,16 @@ class Move:
 
 
 @dataclass(frozen=True)
+class PlanFit:
+    """Wie gut eine Einheit an einen Tag passt (US-33)."""
+
+    session: Session
+    level: PlanLevel = "fits"
+    # Was dagegen spricht. None, wenn sie passt.
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class Recommendation:
     rule: RuleId
     rule_text: str
@@ -198,6 +231,9 @@ class Recommendation:
     moves: tuple[Move, ...] = ()
     # Welche Art Intervalle im Wechsel als Nächstes dran ist. Auf Wunsch geht auch die andere.
     due_focus: Focus | None = None
+    # Warum die eigene Planung für diesen Tag nicht mehr geht (US-33). None, wenn sie gilt oder
+    # es keine gibt.
+    plan_problem: str | None = None
 
 
 @dataclass(frozen=True)
@@ -207,6 +243,11 @@ class Situation:
     rhythm: Rhythm
     # Gilt die Empfehlung für heute oder für morgen?
     is_today: bool
+
+    @property
+    def planned(self) -> PlannedDay | None:
+        """Eigene Planung für diesen Tag."""
+        return self.rhythm.plan.get(self.history.day)
 
     @property
     def needs_long_run(self) -> bool:
@@ -228,36 +269,65 @@ def recommend(
     choice: ProposalChoice | None = None,
     reaction: Reaction | None = None,
     decided_days: Collection[date] = (),
+    plan: Plan | None = None,
 ) -> Recommendation:
     """Empfehlung für den Tag der Rückschau.
 
     choice: Entscheidung zum Vorschlag dieses Tages. reaction: Rückmeldung zum Tag.
-    decided_days: Tage, an denen über einen Vorschlag entschieden wurde.
+    decided_days: Tage, an denen über einen Vorschlag entschieden wurde. plan: eigene Planung,
+    siehe planned.active_plan.
     """
     if reaction == "unwell":
         # Das Befinden geht vor, auch bei zu wenig Daten. Vorgeschlagen wird nichts.
         return _unwell()
-    situation = Situation(goal, history, Rhythm(history), is_today)
-    recommendation = next(
-        found for rule in _RULES if (found := rule(situation)) is not None
-    )
-    proposal = _proposal(situation, recommendation, choice) or _offer(
-        situation, recommendation, choice, decided_days
-    )
-    if proposal and proposal.choice == "accept":
-        recommendation = (_make_up if proposal.kind == "make_up" else _hard_offer)(
-            situation, proposal
-        )
-    elif proposal:
-        recommendation = replace(recommendation, proposal=proposal)
-    recommendation = _with_growth(situation, recommendation)
-    recommendation = _with_high_pulse(situation, recommendation)
+    situation = Situation(goal, history, Rhythm(history, plan or {}), is_today)
+    situation, recommendation = _decide(situation, choice, decided_days)
     recommendation = _with_wishes(situation, recommendation)
     if recommendation.rule == "day_after_hard_or_long" and recommendation.session == REST:
         recommendation = _short_after(situation, recommendation, choice)
     if reaction == "less_time" and recommendation.session.kind != "rest":
         return _less_time(recommendation, situation.is_today)
     return recommendation
+
+
+def expected_session(
+    goal: str, history: History, decided_days: Collection[date], plan: Plan
+) -> Session:
+    """Was recommend für einen kommenden Tag empfiehlt, ohne Wünsche abzuwägen."""
+    situation = Situation(goal, history, Rhythm(history, plan), True)
+    return _decide(situation, None, decided_days)[1].session
+
+
+def _decide(
+    situation: Situation, choice: ProposalChoice | None, decided_days: Collection[date]
+) -> tuple[Situation, Recommendation]:
+    """Die Regel des Tages mit Vorschlag und eigener Planung. Geht die Planung für diesen Tag
+    nicht mehr, fehlt sie in der Situation danach."""
+    recommendation = _with_growth(situation, _first_rule(situation))
+    fit = None
+    if situation.planned:
+        fit = _fit(situation, recommendation, situation.planned)
+        if fit.level == "impossible":
+            return _without_plan(situation, choice, decided_days, fit)
+    proposal = None
+    # Einen selbst geplanten Tag stellt kein Vorschlag infrage.
+    if not (situation.planned and situation.planned.is_own):
+        proposal = _proposal(situation, recommendation, choice) or _offer(
+            situation, recommendation, choice, decided_days
+        )
+    if proposal and proposal.choice == "accept":
+        recommendation = (_make_up if proposal.kind == "make_up" else _hard_offer)(
+            situation, proposal
+        )
+    elif proposal:
+        recommendation = replace(recommendation, proposal=proposal)
+    if fit and not (proposal and proposal.choice == "accept"):
+        recommendation = _with_plan(situation, recommendation, fit)
+    return situation, _with_high_pulse(situation, recommendation)
+
+
+def _first_rule(situation: Situation) -> Recommendation:
+    return next(found for rule in _RULES if (found := rule(situation)) is not None)
 
 
 def _short_after(
@@ -314,6 +384,213 @@ def _with_growth(situation: Situation, recommendation: Recommendation) -> Recomm
     # Höchstens vier Punkte.
     facts = [*recommendation.facts, fact][:4]
     return replace(recommendation, session=session, facts=facts)
+
+
+# --- Eigene Planung (US-33) ---
+
+
+def plan_fit(goal: str, history: History, plan: Plan) -> PlanFit:
+    """Wie gut die Planung für den Tag der Rückschau passt. Er muss in plan stehen."""
+    situation = Situation(goal, history, Rhythm(history, plan), True)
+    assert situation.planned
+    recommendation = _with_growth(situation, _first_rule(situation))
+    return _fit(situation, recommendation, situation.planned)
+
+
+def nominal_minutes(history: History) -> dict[PlanKind, float]:
+    """Übliche Minuten je Art, um den Umfang mehrerer Tage zu vergleichen."""
+    sessions = {
+        "easy": _easy_session(history),
+        "long": _long_session(history),
+        "hard": _hard_session(next_workout(history)),
+    }
+    return {
+        "rest": 0.0,
+        **{kind: sum(session.minutes or ()) / 2 for kind, session in sessions.items()},
+    }
+
+
+def _fit(situation: Situation, recommendation: Recommendation, planned: PlannedDay) -> PlanFit:
+    """Was die Regeln selbst empfehlen, passt immer. Ob der Umfang aller geplanten Tage passt,
+    prüft app/coach/planning.py."""
+    history, kind = situation.history, planned.kind
+    if kind == "rest":
+        return PlanFit(REST)
+    if kind == plan_kind(recommendation.session.kind):
+        return PlanFit(recommendation.session)
+    session = _session_for(situation, recommendation, kind)
+    problem = _plan_problem(situation, recommendation, kind)
+    if problem:
+        return PlanFit(session, "impossible", problem)
+    if kind == "hard" and _has_added_hard(situation) and _hard_share_concern(history):
+        weekday = weekday_text(history.day.weekday())
+        text = f"Mit der harten Einheit am {weekday} wäre mehr als ein Drittel deiner Läufe hart."
+        return PlanFit(session, "not_ideal", text)
+    return PlanFit(session)
+
+
+def _has_added_hard(situation: Situation) -> bool:
+    """Ob an dem Tag oder kurz davor eine harte Einheit dazukam. Eine vom Coach vorgeschlagene oder
+    verschobene ist keine zusätzliche."""
+    days = (situation.history.day - timedelta(days=ago) for ago in range(WEEK_BEFORE + 1))
+    rows = (situation.rhythm.plan.get(day) for day in days)
+    return any(
+        row and row.kind == "hard" and row.coach_kind != "hard" and not row.from_day for row in rows
+    )
+
+
+def _session_for(
+    situation: Situation, recommendation: Recommendation, kind: PlanKind
+) -> Session:
+    history = situation.history
+    if kind == "hard":
+        return _hard_session(next_workout(history))
+    if kind == "long":
+        return _long_session(history)
+    if any(history.is_demanding(run) for run in history.on(1)):
+        return _short_session(history)
+    easy = replace(recommendation, session=_easy_session(history))
+    return _with_growth(situation, easy).session
+
+
+def _plan_problem(
+    situation: Situation, recommendation: Recommendation, kind: PlanKind
+) -> str | None:
+    """Warum ein Lauf dieser Art an diesem Tag nicht geht. Dieselben Grenzen wie bei Wünschen,
+    aber gemessen an den geplanten Tagen statt am üblichen Rhythmus. Die Gründe nennen die Tage,
+    denn liegen kann es auch an einem anderen als dem, der geändert wurde."""
+    history, rule = situation.history, recommendation.rule
+    weekday = weekday_text(history.day.weekday())
+    if rule == "too_little_data":
+        return f"Dafür sind es noch zu wenige Läufe in den {MIN_RUNS_DAYS} Tagen davor."
+    if rule == "comeback":
+        if recommendation.session == REST:
+            return recommendation.facts[-1]
+        return "Nach deiner Pause sind die ersten drei Wochen nur locker."
+    if (
+        recommendation.session == REST
+        and len(_days(history.between(1, WEEK_BEFORE))) == WEEK_BEFORE
+    ):
+        return f"Am {weekday} wäre es der siebte Lauftag in Folge."
+    if kind == "hard":
+        if _hard_limit_reached(history):
+            return f"Am {weekday} wäre es die dritte harte Einheit in 7 Tagen."
+        if problem := _hard_problem(history):
+            return _clash(history, kind) or problem
+        # Was am nächsten Tag nur üblich ist, passt sich an. Fällt es dadurch aus, sagt es
+        # app/coach/planning.py.
+        tomorrow_day = history.day + timedelta(days=1)
+        tomorrow = situation.rhythm.plan.get(tomorrow_day)
+        if tomorrow and tomorrow.kind == "long":
+            return _clash_text("hard", history.day, "long", tomorrow_day)
+    if kind == "long":
+        problem = _recent_hard_problem(history, 1) or _recent_long_problem(history)
+        return problem and (_clash(history, kind) or problem)
+    return None
+
+
+def _clash(history: History, kind: PlanKind) -> str | None:
+    """Welche harte oder lange Einheit davor zu nah an dem Tag liegt."""
+    # Zwischen hart und lang fehlt nur dann etwas, wenn sie direkt aufeinander folgen.
+    gaps = {"hard": 2, "long": 2, kind: WISH_HARD_GAP if kind == "hard" else WISH_LONG_GAP}
+    for run in reversed(history.between(1, WEEK_BEFORE)):
+        days = (history.day - run.day).days
+        if run.is_hard and days < gaps["hard"]:
+            return _clash_text("hard", run.day, kind, history.day)
+        if history.is_long(run) and days < gaps["long"]:
+            return _clash_text("long", run.day, kind, history.day)
+        if run.is_hard is None and days < gaps["hard"]:
+            weekday = weekday_text(run.day.weekday())
+            return f"Dein Lauf am {weekday} könnte hart gewesen sein, das ist zu nah."
+    return None
+
+
+def _clash_text(first: PlanKind, first_day: date, second: PlanKind, second_day: date) -> str:
+    before, after = weekday_text(first_day.weekday()), weekday_text(second_day.weekday())
+    if first == second:
+        name = "harten Einheiten" if first == "hard" else "langen Läufe"
+        return f"Deine {name} am {before} und {after} liegen zu nah beieinander."
+    names = {"hard": "der harten Einheit", "long": "dem langen Lauf"}
+    return (
+        f"Zwischen {names[first]} am {before} und {names[second]} am {after} "
+        "fehlt ein Tag Pause."
+    )
+
+
+def _without_plan(
+    situation: Situation,
+    choice: ProposalChoice | None,
+    decided_days: Collection[date],
+    fit: PlanFit,
+) -> tuple[Situation, Recommendation]:
+    """Die normale Empfehlung, mit einem Satz, warum die Planung nicht mehr geht."""
+    rhythm = situation.rhythm
+    others = {day: row for day, row in rhythm.plan.items() if day != situation.history.day}
+    situation = replace(situation, rhythm=Rhythm(situation.history, others))
+    situation, recommendation = _decide(situation, choice, decided_days)
+    problem = f"Geplant war {_PLAN_NAMES[plan_kind(fit.session.kind)]}, das passt nicht mehr."
+    problem = f"{problem} {fit.reason}"
+    # Höchstens vier Punkte.
+    facts = [problem, *recommendation.facts][:4]
+    return situation, replace(recommendation, facts=facts, plan_problem=problem)
+
+
+def _with_plan(
+    situation: Situation, recommendation: Recommendation, fit: PlanFit
+) -> Recommendation:
+    """Die geplante Einheit als Empfehlung. Empfehlen die Regeln an einem Tag, der nicht geändert
+    wurde, dasselbe, bleibt ihre Begründung."""
+    history, planned, session = situation.history, situation.planned, fit.session
+    assert planned
+    if not planned.is_own and session == recommendation.session:
+        return recommendation
+    weekday = weekday_text(history.day.weekday())
+    moved_to = next(
+        (day for day, row in situation.rhythm.plan.items() if row.from_day == history.day), None
+    )
+    if not planned.is_own:
+        facts = ["So stand der Tag in deiner Woche, als du sie geplant hast."]
+    elif planned.from_day:
+        name = _MOVED_NAMES[planned.kind]
+        origin = weekday_text(planned.from_day.weekday())
+        facts = [f"Du hast {name} von {origin} auf {weekday} gelegt."]
+    elif planned.kind == "rest" and moved_to:
+        name = _MOVED_NAMES[planned.coach_kind]
+        facts = [f"Du hast {name} auf {weekday_text(moved_to.weekday())} gelegt."]
+    else:
+        own, coach = _PLAN_NAMES[planned.kind], _PLAN_NAMES[planned.coach_kind]
+        facts = [f"Du hast für {weekday} {own} geplant, der Vorschlag war {coach}."]
+    if fit.reason:
+        facts.append(f"Dagegen spricht: {fit.reason}")
+    used_runs: list[Run] = []
+    if session.kind == "hard":
+        facts.extend(next_workout(history).facts)
+        used_runs = [history.last_hard] if history.last_hard else []
+    elif session.kind == "long":
+        facts.append(_long_runs_fact(history) if history.last_long_runs else _usual_fact(history))
+        used_runs = history.last_long_runs
+    elif session.kind == "short":
+        facts.append("Am Tag nach einem harten oder langen Lauf kurz und locker.")
+        used_runs = [run for run in history.on(1) if history.is_demanding(run)]
+    elif session.kind == "easy":
+        facts.append(_usual_fact(history))
+    lighter = _easier(history)
+    alternatives = {
+        "rest": [],
+        "short": [REST],
+        "easy": lighter,
+        "long": [_easy_session(history), *lighter],
+        "hard": [_easy_session(history), *lighter],
+    }[session.kind]
+    return Recommendation(
+        rule="planned",
+        rule_text="von dir so geplant" if planned.is_own else "aus deiner geplanten Woche",
+        session=session,
+        alternatives=alternatives,
+        # Höchstens vier Punkte.
+        facts=facts[:4],
+        used_runs=used_runs,
+    )
 
 
 # --- Hoher Puls beim gewöhnlichen Laufen (US-34) ---
@@ -409,7 +686,7 @@ def _nothing_on_request(situation: Situation, recommendation: Recommendation) ->
         return "Nach deiner Pause sind die ersten drei Wochen nur locker."
     if rule == "too_little_data":
         return f"Dafür sind es noch zu wenige Läufe in den {MIN_RUNS_DAYS} Tagen davor."
-    if _has_volume_increased(history):
+    if has_volume_increased(history, situation.rhythm.plan):
         return "Du bist in den 7 Tagen davor deutlich mehr gelaufen als in den Wochen davor."
     if recommendation.session.kind != "rest":
         return None
@@ -428,7 +705,19 @@ def _hard_wish_problem(situation: Situation, planned: SessionKind) -> str | None
     """Hart auf Wunsch: genug Grundlage, Abstand zur letzten und zur nächsten harten Einheit,
     höchstens MAX_HARD_PER_WEEK in 7 Tagen, kein langer Lauf am Tag davor oder danach. Für
     Halbmarathon und Marathon nicht statt des langen Laufs."""
-    history, rhythm = situation.history, situation.rhythm
+    if problem := _hard_problem(situation.history):
+        return problem
+    if planned == "long" and situation.needs_long_run:
+        goal = GOALS_WITH_LONG_RUN[situation.goal]
+        return f"Für dein Ziel {goal} ist der lange Lauf wichtiger, und der steht an diesem Tag an."
+    if situation.rhythm.tomorrow == "long":
+        return "Sie käme direkt vor deinem langen Lauf."
+    # Steht die nächste harte Einheit kurz danach an, wird sie vorgezogen (_moved_day).
+    return None
+
+
+def _hard_problem(history: History) -> str | None:
+    """Was an den Tagen davor gegen eine harte Einheit spricht, ob gewünscht oder geplant."""
     if history.longest.minutes < MIN_LONGEST_FOR_HARD:
         return (
             "Für harte Einheiten fehlt noch die Grundlage, "
@@ -440,14 +729,6 @@ def _hard_wish_problem(situation: Situation, planned: SessionKind) -> str | None
         return problem
     if any(history.is_long(run) for run in history.on(1)):
         return "Am Tag davor war ein langer Lauf."
-    if planned == "long" and situation.needs_long_run:
-        goal = GOALS_WITH_LONG_RUN[situation.goal]
-        return f"Für dein Ziel {goal} ist der lange Lauf wichtiger, und der steht an diesem Tag an."
-    if not rhythm.exists:
-        return None
-    if rhythm.after(1) == "long":
-        return "Sie käme direkt vor deinem langen Lauf."
-    # Steht die nächste harte Einheit kurz danach an, wird sie vorgezogen (_moved_day).
     return None
 
 
@@ -457,14 +738,20 @@ def _hard_wish_concern(history: History, planned: SessionKind, moved: bool) -> s
     concerns = []
     if planned == "long" and not _has_long_run(history):
         concerns.append("Der lange Lauf fehlt dann in dieser Woche.")
+    if not moved and (concern := _hard_share_concern(history)):
+        concerns.append(concern)
+    return " ".join(concerns) or None
+
+
+def _hard_share_concern(history: History) -> str | None:
     week = history.between(1, WEEK_BEFORE)
     hard = 1 + sum(1 for run in week if run.is_hard)
-    if not moved and hard > 1 and hard > WISH_HARD_SHARE * (len(week) + 1):
-        concerns.append(
-            f"In den {WEEK_BEFORE} Tagen davor war schon eine harte Einheit. Mit einer zweiten "
-            "wäre mehr als ein Drittel deiner Läufe hart."
-        )
-    return " ".join(concerns) or None
+    if hard == 1 or hard <= WISH_HARD_SHARE * (len(week) + 1):
+        return None
+    return (
+        f"In den {WEEK_BEFORE} Tagen davor war schon eine harte Einheit. Mit einer zweiten "
+        "wäre mehr als ein Drittel deiner Läufe hart."
+    )
 
 
 def _long_wish_problem(situation: Situation) -> str | None:
@@ -474,14 +761,20 @@ def _long_wish_problem(situation: Situation) -> str | None:
     history, rhythm = situation.history, situation.rhythm
     if problem := _recent_hard_problem(history, 1):
         return problem
-    if any(history.is_long(run) for run in history.between(1, WISH_LONG_GAP - 1)):
-        return f"Der letzte lange Lauf ist noch keine {WISH_LONG_GAP} Tage her."
+    if problem := _recent_long_problem(history):
+        return problem
+    if _moved_day(situation, "long"):
+        return None
     if not rhythm.exists:
         return "Deine Läufe haben noch keinen festen Wochenrhythmus mit einem Tag dafür."
     if not _long_days(situation):
         return "In deinem Wochenrhythmus gibt es keinen langen Lauf."
-    if _moved_day(situation, "long") is None:
-        return f"Dein langer Lauf steht erst in mehr als {WISH_LONG_AHEAD} Tagen an."
+    return f"Dein langer Lauf steht erst in mehr als {WISH_LONG_AHEAD} Tagen an."
+
+
+def _recent_long_problem(history: History) -> str | None:
+    if any(history.is_long(run) for run in history.between(1, WISH_LONG_GAP - 1)):
+        return f"Der letzte lange Lauf ist noch keine {WISH_LONG_GAP} Tage her."
     return None
 
 
@@ -495,24 +788,23 @@ def _long_days(situation: Situation) -> set[int]:
 
 
 def _moved_day(situation: Situation, kind: Literal["long", "hard"]) -> date | None:
-    """Tag der nächsten Einheit dieser Art im Rhythmus, wenn ein Wunsch sie vorzieht."""
-    if not situation.rhythm.exists:
-        return None
+    """Tag der nächsten Einheit dieser Art in der Planung oder im Rhythmus, wenn ein Wunsch sie
+    vorzieht."""
+    rhythm = situation.rhythm
     ahead = WISH_LONG_AHEAD if kind == "long" else WISH_HARD_GAP - 1
-    weekdays = (
-        _long_days(situation)
-        if kind == "long"
-        else {weekday for weekday, habit in situation.rhythm.habits.items() if habit == "hard"}
-    )
-    day = situation.history.day
-    return next(
-        (
-            day + timedelta(days=days)
-            for days in range(1, ahead + 1)
-            if (day + timedelta(days=days)).weekday() in weekdays
-        ),
-        None,
-    )
+    weekdays: set[int] = set()
+    if rhythm.exists:
+        weekdays = (
+            _long_days(situation)
+            if kind == "long"
+            else {weekday for weekday, habit in rhythm.habits.items() if habit == "hard"}
+        )
+    for days in range(1, ahead + 1):
+        day = situation.history.day + timedelta(days=days)
+        planned = rhythm.plan.get(day)
+        if planned.kind == kind if planned else day.weekday() in weekdays:
+            return day
+    return None
 
 
 def _recent_hard_problem(history: History, days: int) -> str | None:
@@ -607,9 +899,9 @@ def _rhythm_rest(situation: Situation) -> Recommendation | None:
     days = [weekday_text(day) for day in sorted(habits) if habits[day] not in ("off", "mixed")]
     # Nach einem harten oder langen Tag und bei deutlich mehr Umfang braucht es die Pause
     # wirklich, sonst ist der Tag nur aus Gewohnheit frei.
-    needs_rest = (
-        any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history)
-    )
+    needs_rest = any(
+        history.is_demanding(run) for run in history.on(1)
+    ) or has_volume_increased(history, situation.rhythm.plan)
     if not needs_rest and not history.between(1, BREAK_DAYS):
         return _free_day_after_break(situation)
     return Recommendation(
@@ -703,7 +995,7 @@ def _last_pause(history: History) -> tuple[date, date | None] | None:
 
 
 def _running_days_reached(situation: Situation) -> Recommendation | None:
-    history = situation.history
+    history = situation.history.at_usual_days
     runs = history.between(1, WEEK_BEFORE)
     if situation.habit not in (None, "mixed") or len(_days(runs)) < history.usual_days:
         return None
@@ -747,7 +1039,7 @@ def _day_after_hard_or_long(situation: Situation) -> Recommendation | None:
 
 def _volume_increased(situation: Situation) -> Recommendation | None:
     history = situation.history
-    if not _has_volume_increased(history):
+    if not has_volume_increased(history, situation.rhythm.plan):
         return None
     return Recommendation(
         rule="volume_increased",
@@ -899,7 +1191,7 @@ def _hard_run_due(situation: Situation) -> Recommendation | None:
     if any(run.is_hard is not False for run in week):
         return None
     # Vor einem harten oder langen Tag im Rhythmus ist kein Platz.
-    if situation.rhythm.exists and situation.rhythm.after(1) in ("hard", "long"):
+    if situation.rhythm.tomorrow in ("hard", "long"):
         return None
     workout = next_workout(history)
     regular_fact = f"Regelmäßige Wochen: {len(regular)} von {LOOKBACK_WEEKS}"
@@ -969,7 +1261,9 @@ def _proposal(
         return None
     if rhythm.after(1) in ("hard", "long"):
         return None
-    if any(history.is_demanding(run) for run in history.on(1)) or _has_volume_increased(history):
+    if any(history.is_demanding(run) for run in history.on(1)):
+        return None
+    if has_volume_increased(history, rhythm.plan):
         return None
     if rhythm.missed.kind == "hard" and _hard_limit_reached(history):
         return None
@@ -1138,10 +1432,19 @@ def _strongest_week(history: History) -> float:
     return max(sum(run.minutes for run in week) for week in history.weeks[1:])
 
 
-def _has_volume_increased(history: History) -> bool:
+def has_volume_increased(history: History, plan: Plan) -> bool:
+    history = history.at_usual_days
     if history.runs[0].day > history.day - timedelta(days=LOOKBACK_DAYS):
         return False
-    return history.minutes(1, 7) > VOLUME_FACTOR * _strongest_week(history)
+    minutes = history.minutes(1, 7)
+    # Ein einzelner selbst geplanter lockerer Lauf mehr kostet keine andere Einheit.
+    added = single_added_run(
+        plan, history.day - timedelta(days=7), history.day - timedelta(days=1)
+    )
+    if added:
+        runs = history.on((history.day - added).days)
+        minutes -= sum(run.minutes for run in runs if matches(history, run, "easy"))
+    return minutes > VOLUME_FACTOR * _strongest_week(history)
 
 
 def _since(history: History, days: int) -> str:

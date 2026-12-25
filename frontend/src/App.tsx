@@ -5,6 +5,7 @@ import { useImport } from './importStore'
 import ActivitiesPage from './pages/ActivitiesPage'
 import ActivityPage from './pages/ActivityPage'
 import ImportPage from './pages/ImportPage'
+import PlanPage from './pages/PlanPage'
 import ProfilePage from './pages/ProfilePage'
 import ProgressPage from './pages/ProgressPage'
 import TodayPage from './pages/TodayPage'
@@ -14,7 +15,7 @@ import { useRoute, useSection, type Route } from './routing'
 function renderPage(route: Route, section: string | undefined) {
   switch (route) {
     case 'heute':
-      return <TodayPage />
+      return section === 'planen' ? <PlanPage /> : <TodayPage />
     case 'aktivitaeten':
       // key: Beim Wechsel zu einem anderen Lauf wird neu geladen.
       return section && /^\d+$/.test(section) ? (
@@ -38,9 +39,11 @@ function App() {
   const route = useRoute()
   const section = useSection()
   const isRun = route === 'aktivitaeten' && section !== undefined && /^\d+$/.test(section)
-  const page = isRun ? `${route}/${section}` : route
-  // Ein Lauf im Detail liegt eine Ebene tiefer, er kommt immer von rechts.
-  const direction = useDirection((isRun ? ORDER.length : 0) + ORDER.indexOf(route), page)
+  const isPlan = route === 'heute' && section === 'planen'
+  const page = isRun || isPlan ? `${route}/${section}` : route
+  // Ein Lauf im Detail und die Planung liegen eine Ebene tiefer, sie kommen immer von rechts.
+  const depth = isRun || isPlan ? ORDER.length : 0
+  const direction = useDirection(depth + ORDER.indexOf(route), page)
   // Kamen Läufe dazu, etwa per Garmin im Hintergrund, laden Übersichten neu. Import und
   // Profil nicht: Dort gingen sonst Eingaben verloren.
   const { version } = useImport()

@@ -1,4 +1,4 @@
-type Variant = 'today' | 'list' | 'progress' | 'run' | 'profile'
+type Variant = 'today' | 'list' | 'progress' | 'run' | 'profile' | 'plan'
 
 /** Platzhalter in Blöcken: [Breite in %, Höhe in px] */
 const LAYOUTS: Record<Variant, { card?: boolean; blocks: [number, number][] }[]> = {
@@ -57,6 +57,14 @@ const LAYOUTS: Record<Variant, { card?: boolean; blocks: [number, number][] }[]>
       blocks: [
         [100, 72],
         [100, 200],
+      ],
+    },
+  ],
+  plan: [
+    {
+      blocks: [
+        [100, 250],
+        [60, 20],
       ],
     },
   ],
