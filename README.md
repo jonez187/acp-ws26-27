@@ -12,7 +12,7 @@ Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainin
 
 - **Import** von Läufen aus FIT-, GPX- und TCX-Dateien (auch als ZIP oder GZ) oder direkt aus Garmin Connect
 - **Heute:** Empfehlung für die nächste Einheit mit Begründung, Rückmeldung zum Tag, Hinweis an den Coach (mit KI) und Vorschau auf die Woche
-- **Aktivitäten:** alle Läufe mit Suche und Detailseite (Strecke, Verläufe, Splits)
+- **Aktivitäten:** alle Läufe mit Suche und Detailseite (Strecke, auf Wunsch auf einer echten Karte, Verläufe, Splits)
 - **Fortschritt:** Trainingsumfang pro Woche
 - **Profil:** Ziel, maximale Herzfrequenz, KI, Garmin und Daten löschen
 
@@ -24,6 +24,7 @@ Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainin
 | Backend | Python, FastAPI |
 | Datenbank | SQLite über SQLAlchemy |
 | KI (optional) | Groq mit `gpt-oss-120b`, über eine OpenAI-kompatible Schnittstelle |
+| Karte (optional) | Leaflet mit Kacheln von OpenStreetMap |
 | Garmin (optional) | Personal API von Garmin Connect |
 | Tests | pytest |
 

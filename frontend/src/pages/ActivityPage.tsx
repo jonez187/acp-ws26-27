@@ -6,7 +6,7 @@ import type { Intervals } from '../api/today'
 import ActivityName from '../components/ActivityName'
 import ConfirmDelete from '../components/ConfirmDelete'
 import MetricChart from '../components/MetricChart'
-import RouteTrace from '../components/RouteTrace'
+import RouteView from '../components/RouteView'
 import SplitsTable from '../components/SplitsTable'
 import Toggle from '../components/Toggle'
 import {
@@ -237,7 +237,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
           </div>
           <div className={detail.route_size ? 'detail-course-body' : undefined}>
             {detail.route_size && (
-              <RouteTrace
+              <RouteView
                 samples={samples}
                 size={detail.route_size}
                 metric={metric}
@@ -251,6 +251,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
                 pauses={detail.pauses}
                 metric={metric}
                 average={averages[metric] ?? null}
+                climb={metric === 'altitude' ? detail.elevation_gain_m : null}
                 cursor={cursor}
                 highlight={range}
                 onCursor={setCursor}

@@ -113,6 +113,9 @@ export type Sample = {
   /** Lage in der Strecke, siehe ActivityDetail.route_size. */
   x: number | null
   y: number | null
+  /** Nur für die echte Karte (US-19). */
+  lat: number | null
+  lon: number | null
 }
 
 export type SegmentKind = 'warmup' | 'work' | 'rest' | 'cooldown' | 'lap'

@@ -28,6 +28,8 @@ type Props = {
   metric: Metric
   /** Durchschnitt des Laufs, null wenn er nichts sagt, wie bei der Höhe. */
   average: number | null
+  /** Nur bei der Höhe: Höhenmeter bergauf, sie stehen statt eines Durchschnitts da. */
+  climb?: number | null
   /** Distanz, an der Diagramm und Strecke gerade stehen. */
   cursor: number | null
   /** Hervorgehobener Abschnitt, z. B. ein Kilometer aus den Splits. */
@@ -61,6 +63,7 @@ function MetricChart({
   pauses,
   metric,
   average,
+  climb = null,
   cursor,
   highlight,
   onCursor,
@@ -191,6 +194,7 @@ function MetricChart({
     >
       <p id={summaryId} className="visually-hidden">
         {info.label} zwischen {info.format(worst)} und {info.format(best)} {info.unit}.
+        {climb !== null && ` ${formatNumber(climb)} Höhenmeter bergauf.`}
       </p>
       <p className="metric-readout">
         {current ? (
@@ -214,6 +218,10 @@ function MetricChart({
               {width >= NARROW && ` · ${formatDuration(current.moving_time_s)}`}
             </span>
           </>
+        ) : climb !== null ? (
+          <span>
+            <strong>{formatNumber(climb)}</strong> Höhenmeter
+          </span>
         ) : (
           <span>
             {average === null ? (

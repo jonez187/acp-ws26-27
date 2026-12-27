@@ -120,7 +120,7 @@ def test_missing_values_are_none_not_zero() -> None:
     assert {s.avg_hr for s in detail.splits} == {None}
     assert {s.elevation_m for s in detail.splits} == {None}
     sample = detail.samples[10]
-    assert (sample.hr, sample.altitude_m, sample.x, sample.y) == (None, None, None, None)
+    assert (sample.hr, sample.altitude_m, sample.x, sample.lat) == (None, None, None, None)
     assert sample.pace_s_per_km == 300
 
 
@@ -164,7 +164,7 @@ def test_walking_has_no_pace() -> None:
     assert {s.pace_s_per_km for s in detail.samples} == {None}
 
 
-def test_route_keeps_its_proportions_without_coordinates() -> None:
+def test_route_keeps_its_proportions() -> None:
     # 1000 m nach Norden, dann 500 m nach Osten.
     detail = build_detail(track(450, east_m=1000))
 
@@ -176,6 +176,11 @@ def test_route_keeps_its_proportions_without_coordinates() -> None:
     assert 0 <= min(xs) and max(xs) <= width and 0 <= min(ys) and max(ys) <= 100
     # Start unten, nach Norden geht es in SVG nach oben.
     assert detail.samples[0].y == 100
+    # Für die echte Karte: Start auf dem 47. Breitengrad, 1000 m weiter nördlich nach Osten.
+    first, last = detail.samples[0], detail.samples[-1]
+    assert (first.lat, first.lon) == (47, 9)
+    assert last.lat == pytest.approx(47 + 1000 / METERS_PER_DEGREE, abs=1e-5)
+    assert last.lon is not None and last.lon > 9
 
 
 def test_gps_noise_is_no_route() -> None:

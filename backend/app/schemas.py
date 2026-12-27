@@ -118,6 +118,9 @@ class SampleData(BaseModel):
     # Lage in der Strecke, ohne Koordinaten.
     x: float | None
     y: float | None
+    # Für die Karte im eigenen Browser (US-19). Das Backend schickt sie an keinen anderen Dienst.
+    lat: float | None
+    lon: float | None
 
 
 class SegmentData(BaseModel):

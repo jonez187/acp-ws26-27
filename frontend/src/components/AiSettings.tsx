@@ -67,7 +67,7 @@ function AiSettings() {
 
       {settings && (
         <>
-          <label className="ai-switch">
+          <label className="switch">
             <input
               type="checkbox"
               role="switch"

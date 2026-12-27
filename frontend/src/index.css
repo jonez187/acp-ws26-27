@@ -1494,20 +1494,6 @@ fieldset.plain,
   border-top: 1px solid var(--line);
 }
 
-.your-data {
-  margin-top: 24px;
-}
-
-.your-data h2 {
-  margin: 0 0 8px;
-}
-
-.your-data > p {
-  max-width: 68ch;
-  margin: 0 0 20px;
-  color: var(--muted);
-}
-
 .deleted-note {
   order: 3;
   flex-basis: 100%;
@@ -1535,7 +1521,7 @@ fieldset.plain,
   color: var(--muted);
 }
 
-.ai-switch {
+.switch {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1544,7 +1530,7 @@ fieldset.plain,
   cursor: pointer;
 }
 
-.ai-switch input {
+.switch input {
   width: 22px;
   height: 22px;
   margin: 0;
@@ -2444,14 +2430,26 @@ fieldset.plain,
 
 /* Die Strecke groß, gefärbt wie der gewählte Verlauf. */
 
-.route-trace {
+.route-view {
+  min-width: 0;
   margin: 0;
   padding: 14px 14px 10px;
   border-radius: 18px;
   background: var(--deep);
 }
 
-.route-trace svg {
+.route-view .toggle {
+  margin-bottom: 10px;
+  background: var(--surface);
+}
+
+.route-view .toggle button {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 0.9rem;
+}
+
+.route-trace {
   display: block;
   width: 100%;
   max-height: 320px;
@@ -2501,7 +2499,7 @@ fieldset.plain,
   stroke-width: 1.4;
 }
 
-.route-trace figcaption {
+.route-view figcaption {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2511,7 +2509,7 @@ fieldset.plain,
   color: var(--muted);
 }
 
-.route-trace figcaption > span {
+.route-view figcaption > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2531,7 +2529,7 @@ fieldset.plain,
   border: 2px solid var(--text);
 }
 
-.route-trace .route-scale {
+.route-view .route-scale {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
@@ -2540,6 +2538,81 @@ fieldset.plain,
   width: 56px;
   height: 8px;
   border-radius: 4px;
+}
+
+/* Vor dem ersten Laden der echten Karte. */
+.route-ask {
+  padding: 6px 4px;
+}
+
+.route-ask p {
+  margin: 0 0 14px;
+  max-width: 60ch;
+}
+
+.route-ask div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.route-status {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.route-status:not(:empty) {
+  margin-top: 10px;
+}
+
+.route-map {
+  /* Die Ebenen von Leaflet bleiben unter der Navigation. */
+  isolation: isolate;
+  height: 300px;
+  border-radius: 12px;
+}
+
+.route-map.leaflet-container {
+  font: inherit;
+  background: var(--bg);
+}
+
+/* Etwas weicher, damit die Strecke vorne steht. .leaflet-container schlägt Leaflets Regeln. */
+.route-map.leaflet-container .leaflet-tile-pane {
+  filter: saturate(0.8) contrast(0.88) brightness(1.06);
+}
+
+.route-map.leaflet-container .leaflet-bar {
+  border: 0;
+}
+
+.route-map.leaflet-container .leaflet-bar a {
+  width: 36px;
+  height: 36px;
+  border-color: var(--line);
+  line-height: 36px;
+  color: var(--text);
+  background: var(--deep);
+}
+
+.route-map.leaflet-container .leaflet-bar a:hover {
+  background: var(--raised);
+}
+
+.route-map.leaflet-container .leaflet-bar a.leaflet-disabled {
+  color: var(--muted);
+}
+
+.route-map.leaflet-container .leaflet-control-attribution {
+  padding: 2px 8px;
+  border-radius: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--deep);
+}
+
+.route-map.leaflet-container .leaflet-control-attribution a {
+  color: var(--text);
 }
 
 @keyframes route-draw {
@@ -2742,8 +2815,12 @@ fieldset.plain,
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .route-trace svg {
+  .route-trace {
     max-height: 260px;
+  }
+
+  .route-map {
+    height: 260px;
   }
 }
 
@@ -4268,8 +4345,8 @@ details[open]::details-content {
   transition-duration: 0.08s;
 }
 
-/* KI nutzen: Schalter statt Häkchen */
-.ai-switch input[role='switch'] {
+/* Schalter statt Häkchen, z. B. KI nutzen */
+.switch input[role='switch'] {
   position: relative;
   flex: none;
   width: 48px;
@@ -4284,7 +4361,7 @@ details[open]::details-content {
     border-color 0.2s;
 }
 
-.ai-switch input[role='switch']::before {
+.switch input[role='switch']::before {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -4298,17 +4375,17 @@ details[open]::details-content {
     background-color 0.2s;
 }
 
-.ai-switch input[role='switch']:checked {
+.switch input[role='switch']:checked {
   border-color: var(--accent);
   background: var(--accent);
 }
 
-.ai-switch input[role='switch']:checked::before {
+.switch input[role='switch']:checked::before {
   translate: 20px 0;
   background: var(--bg);
 }
 
-.ai-switch input[role='switch']:focus-visible {
+.switch input[role='switch']:focus-visible {
   outline: 3px solid var(--text);
   outline-offset: 2px;
 }
@@ -4641,7 +4718,7 @@ details[open]::details-content {
     scale: none;
   }
 
-  .ai-switch input[role='switch']::before {
+  .switch input[role='switch']::before {
     transition: none;
   }
 
@@ -4664,7 +4741,7 @@ details[open]::details-content {
   margin-top: 24px;
 }
 
-/* Überblick: Ziel, Kacheln mit dem Stand der Bereiche, Daten löschen */
+/* Überblick: Ziel und Kacheln mit dem Stand der Bereiche */
 
 .goal-card .choice-group {
   margin-bottom: 0;
@@ -4700,7 +4777,7 @@ details[open]::details-content {
 
 .profile-tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin: 16px 0 0;
   padding: 0;
@@ -4799,29 +4876,45 @@ details[open]::details-content {
   box-shadow: 0 0 0 4px color-mix(in oklab, var(--ok) 22%, transparent);
 }
 
-.profile-section .your-data {
+/* Eine Zeile je Einstellung: links worum es geht, rechts der Schalter oder Knopf. */
+.data-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px 32px;
-  margin-top: 40px;
-  padding: 24px 0 0;
+  padding: 18px 0;
+}
+
+.data-row + .data-row {
+  flex-wrap: wrap;
+  padding-bottom: 0;
   border-top: 1px solid var(--line);
 }
 
-.profile-section .your-data > div {
-  flex: 1 1 320px;
+.data-text {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 4px;
   max-width: 62ch;
-}
-
-.profile-section .your-data h2 {
-  font-size: 1.1rem;
-}
-
-.profile-section .your-data p {
-  margin: 0;
+  font-weight: 400;
   color: var(--muted);
+}
+
+.data-text p {
+  margin: 0;
+}
+
+.data-title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.data-row .confirm-delete {
+  flex-basis: 100%;
 }
 
 @media (max-width: 760px) {
@@ -5027,6 +5120,18 @@ details[open]::details-content {
   margin: 0;
   text-align: right;
   white-space: nowrap;
+}
+
+/* Auf sehr schmalen Handys passt beides nicht nebeneinander. */
+@media (max-width: 350px) {
+  .zones-head {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .zones-readout {
+    text-align: left;
+  }
 }
 
 .zones-readout > span {
