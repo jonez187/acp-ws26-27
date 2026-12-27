@@ -2584,11 +2584,8 @@ fieldset.plain,
 .metric-line {
   fill: none;
   stroke-width: 2.5;
+  stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.metric-area {
-  opacity: 0.14;
 }
 
 .metric-grid line {
@@ -2601,9 +2598,23 @@ fieldset.plain,
   fill: var(--muted);
 }
 
-.metric-pause {
+.metric-base {
   stroke: var(--line-strong);
-  stroke-dasharray: 3 4;
+}
+
+.metric-average line {
+  stroke: var(--muted);
+  stroke-dasharray: 2 5;
+}
+
+.metric-average text {
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.metric-pause {
+  stroke: var(--text);
+  stroke-width: 2;
 }
 
 .metric-range {
@@ -2620,18 +2631,15 @@ fieldset.plain,
   stroke-width: 2;
 }
 
-.metric-tooltip {
-  position: absolute;
-  top: 0;
+/* Der Wert über der Kurve. Die Höhe bleibt gleich, ob man gerade abliest oder nicht. */
+.metric-readout {
   display: flex;
-  flex-direction: column;
-  padding: 6px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 8px;
   white-space: nowrap;
-  background: var(--deep);
-  transform: translateX(-50%);
-  pointer-events: none;
+  color: var(--muted);
 }
 
 .metric-swatch {
@@ -2642,29 +2650,30 @@ fieldset.plain,
   border-radius: 50%;
 }
 
-.metric-tooltip-value strong {
+.metric-readout strong {
   font-family: var(--display);
-  font-size: 1.2rem;
+  font-size: 1.4rem;
+  line-height: 1.2;
+  color: var(--text);
 }
 
-.metric-tooltip-where {
-  font-size: 0.85rem;
-  color: var(--muted);
+.metric-where {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .metric-note {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 4px 0 0 48px;
+  gap: 8px;
+  margin: 4px 0 0 46px;
   font-size: 0.85rem;
   color: var(--muted);
 }
 
 .metric-note line {
-  stroke: var(--line-strong);
-  stroke-width: 1.5;
-  stroke-dasharray: 3 3;
+  stroke: var(--text);
+  stroke-width: 2;
 }
 
 /* Splits und Abschnitte */
@@ -2681,25 +2690,28 @@ fieldset.plain,
 
 .splits th,
 .splits td {
-  padding: 10px 16px 10px 0;
+  padding: 7px 0 7px 20px;
   text-align: left;
   white-space: nowrap;
 }
 
+.splits tr > :first-child {
+  padding-left: 0;
+}
+
+.splits .is-number {
+  text-align: right;
+}
+
+.splits abbr {
+  text-decoration: none;
+}
+
 .splits thead th {
   padding-top: 0;
-  border-bottom: 1px solid var(--line-strong);
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--muted);
-}
-
-.splits tbody tr {
-  border-bottom: 1px solid var(--line);
-}
-
-.splits tbody tr:last-child {
-  border-bottom: 0;
 }
 
 .splits tbody tr:hover {
@@ -2710,31 +2722,19 @@ fieldset.plain,
   font-weight: 600;
 }
 
-.pace-head,
-.pace-cell {
-  width: 40%;
+.splits .pace-track {
+  width: 100%;
+  min-width: 48px;
 }
 
-.pace-cell {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.pace-value {
-  min-width: 4.6em;
-}
-
-.pace-track {
-  flex: 1 1 auto;
-  max-width: 220px;
-}
-
-.pace-bar {
+.pace-track span {
   display: block;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--bar);
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+}
+
+.pace-track .is-quiet {
+  opacity: 0.45;
 }
 
 @media (max-width: 760px) {
@@ -2752,7 +2752,6 @@ fieldset.plain,
     font-size: 1.6rem;
   }
 
-  .pace-track,
   .splits .col-optional {
     display: none;
   }
@@ -2761,9 +2760,8 @@ fieldset.plain,
     font-size: 0.9rem;
   }
 
-  .splits th,
-  .splits td {
-    padding-right: 10px;
+  .splits tr > :not(:first-child) {
+    padding-left: 12px;
   }
 
   /* Vier Verläufe passen nur ohne Farbpunkt nebeneinander. Die Farbe zeigt das Diagramm. */
@@ -5016,8 +5014,43 @@ details[open]::details-content {
 
 /* Pulszonen eines Laufs */
 
-.heart-zones h2 {
-  margin-bottom: 16px;
+.zones-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+/* Name und Zeit der gewählten Zone, immer an derselben Stelle. */
+.zones-readout {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.zones-readout > span {
+  display: block;
+  animation: zones-readout 0.25s ease-out;
+}
+
+.zones-label {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.zones-readout strong {
+  font-family: var(--display);
+  font-size: 1.4rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes zones-readout {
+  from {
+    opacity: 0;
+  }
 }
 
 .zone-warning {
@@ -5029,43 +5062,76 @@ details[open]::details-content {
 }
 
 .zone-time {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 12px 16px;
-  align-items: center;
-  margin: 0 0 16px;
+  margin: 0 -12px;
   padding: 0;
   list-style: none;
 }
 
-.zone-time li {
-  display: contents;
+.zone-time button {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) 7.2em;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
+.zone-time.has-selected button:not([aria-pressed='true']) {
+  opacity: 0.45;
+}
+
+.zone-time button[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.zone-time .zone-name span {
+  margin: 0;
+  font-weight: inherit;
+  color: inherit;
 }
 
 .zone-bar {
+  display: flex;
+  align-items: center;
+}
+
+.zone-bar > span:first-child {
   height: 14px;
-}
-
-.zone-bar span {
-  display: block;
-  height: 100%;
   border-radius: 0 4px 4px 0;
+  transition: height 0.2s var(--ease-out);
 }
 
-.zone-value,
+.zone-time button[aria-pressed='true'] .zone-bar > span:first-child {
+  height: 22px;
+}
+
 .zone-share {
+  margin-left: 8px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  white-space: nowrap;
 }
 
-.zone-share {
-  min-width: 3.5ch;
+.zone-bpm {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--muted);
 }
 
-.metric-zone-line {
-  stroke: var(--line);
-  stroke-dasharray: 2 4;
+.zone-time button[aria-pressed='true'] .zone-bpm {
+  color: var(--text);
 }
 
 /* Pulszonen der Woche */
@@ -5125,43 +5191,25 @@ details[open]::details-content {
     justify-content: flex-start;
   }
 
-  .zone-time {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    align-items: stretch;
+  .zone-time button {
+    grid-template-columns: 1.6em minmax(0, 1fr) 6.6em;
+    gap: 10px;
   }
 
-  .zone-time li {
-    display: grid;
-    grid-template-areas:
-      'name value'
-      'bar share';
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 12px;
-    align-items: center;
-  }
-
-  .zone-time .zone-name {
-    grid-area: name;
-  }
-
-  .zone-time .zone-bar {
-    grid-area: bar;
-  }
-
-  .zone-time .zone-value {
-    grid-area: value;
-  }
-
-  .zone-time .zone-share {
-    grid-area: share;
+  .zone-bpm {
+    font-size: 0.9rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zone-scale span {
+  .zone-scale span,
+  .zone-time button,
+  .zone-bar > span:first-child {
     transition: none;
+  }
+
+  .zones-readout > span {
+    animation: none;
   }
 
   .zone-garmin .button.fetching svg,

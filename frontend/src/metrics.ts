@@ -15,14 +15,20 @@ type MetricInfo = {
   steps: number[]
   /** Kleinste Spanne der Achse, damit flache Läufe nicht wie Berge aussehen. */
   minSpan: number
+  /** Kleinste Spanne im Diagramm. Größer, damit kleine Schwankungen auch klein aussehen. */
+  chartSpan: number
   /** Farben von unten nach oben im Diagramm: ruhig bis anstrengend, tief bis hoch. */
   scale: [string, string, string]
+  /** Eine einzige Farbe für die Kurve. Die Strecke nutzt weiter scale. */
+  color?: string
 }
 
-// Puls und Pace: je anstrengender, desto wärmer, wie Rasen, Kreidegelb und Tartan.
+// Puls: je anstrengender, desto wärmer, wie Rasen, Kreidegelb und Tartan.
 const EFFORT_SCALE: [string, string, string] = ['#7fc8a9', '#f2c260', '#ff8a70']
-// Höhe: vom Tal ins Helle.
-const HEIGHT_SCALE: [string, string, string] = ['#5b93b5', '#a9cfea', '#eef6fb']
+// Pace: blau, je schneller, desto heller.
+const PACE_SCALE: [string, string, string] = ['#2f6f9f', '#62b2ec', '#d6edff']
+// Höhe: Erdtöne, vom Tal ins Helle.
+const HEIGHT_SCALE: [string, string, string] = ['#a5865c', '#d0b48a', '#f3e8d4']
 // Kadenz: eigene Farbe, denn mehr Schritte heißen nicht unbedingt mehr Anstrengung.
 const CADENCE_SCALE: [string, string, string] = ['#8a7fd6', '#c2b3f5', '#f1eaff']
 
@@ -35,6 +41,7 @@ export const METRICS: Record<Metric, MetricInfo> = {
     inverted: false,
     steps: [5, 10, 20, 25, 50],
     minSpan: 20,
+    chartSpan: 40,
     scale: EFFORT_SCALE,
   },
   pace: {
@@ -45,7 +52,9 @@ export const METRICS: Record<Metric, MetricInfo> = {
     inverted: true,
     steps: [10, 15, 20, 30, 60, 120, 300],
     minSpan: 60,
-    scale: EFFORT_SCALE,
+    chartSpan: 120,
+    scale: PACE_SCALE,
+    color: PACE_SCALE[1],
   },
   altitude: {
     label: 'Höhe',
@@ -55,6 +64,7 @@ export const METRICS: Record<Metric, MetricInfo> = {
     inverted: false,
     steps: [1, 2, 5, 10, 20, 25, 50, 100, 200],
     minSpan: 20,
+    chartSpan: 30,
     scale: HEIGHT_SCALE,
   },
   cadence: {
@@ -65,6 +75,7 @@ export const METRICS: Record<Metric, MetricInfo> = {
     inverted: false,
     steps: [2, 5, 10, 20, 50],
     minSpan: 20,
+    chartSpan: 40,
     scale: CADENCE_SCALE,
   },
 }
@@ -96,6 +107,48 @@ export function metricRange(samples: Sample[], metric: Metric): [number, number]
     .map(METRICS[metric].value)
     .filter((value): value is number => value !== null)
   return known.length < 2 ? null : axisRange(known, METRICS[metric].minSpan)
+}
+
+/**
+ * Geglättete Werte für die Kurve: jeder Punkt im Mittel mit seinen Nachbarn, nahe zählen mehr.
+ * width_m ist die Breite der Glockenkurve. Lücken bleiben Lücken.
+ */
+export function smoothed(
+  samples: Sample[],
+  values: (number | null)[],
+  width_m: number,
+): (number | null)[] {
+  let from = 0
+  return values.map((value, index) => {
+    if (value === null) return null
+    const here = samples[index].distance_m
+    while (here - samples[from].distance_m > 3 * width_m) from++
+    let sum = 0
+    let weights = 0
+    for (let near = from; near < samples.length; near++) {
+      const away = samples[near].distance_m - here
+      if (away > 3 * width_m) break
+      const other = values[near]
+      if (other === null) continue
+      const weight = Math.exp(-0.5 * (away / width_m) ** 2)
+      sum += weight * other
+      weights += weight
+    }
+    return sum / weights
+  })
+}
+
+/**
+ * Wertebereich des Diagramms für die geglättete Kurve. Sie hat oben und unten Luft, nur sehr
+ * weite Ausreißer, etwa Gehen in einer Pause, laufen aus dem Bild.
+ */
+export function chartRange(values: number[], minSpan: number): [number, number] {
+  const [low, high] = axisRange(values, 0)
+  const room = (high - low) * 0.25
+  const bottom = Math.max(Math.min(...values), low - room)
+  const top = Math.min(Math.max(...values), high + room)
+  const missing = Math.max((top - bottom) * 0.12, minSpan - (top - bottom))
+  return [bottom - missing / 2, top + missing / 2]
 }
 
 /** Gut lesbare Teilstriche innerhalb des Bereichs, etwa count viele. */

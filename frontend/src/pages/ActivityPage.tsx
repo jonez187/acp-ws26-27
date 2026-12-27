@@ -23,7 +23,7 @@ import { RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 import Skeleton from '../components/Skeleton'
 import TrackMark from '../components/TrackMark'
-import { EASY_HIGH_SHARE, ZoneRows } from '../components/ZoneTime'
+import { EASY_HIGH_SHARE, ZoneCard } from '../components/ZoneTime'
 
 type LoadState =
   | { kind: 'loading' }
@@ -128,6 +128,13 @@ function Detail({ detail, onRenamed }: DetailProps) {
   const others = detail.session_parts.filter((part) => part.id !== activity.id)
   const from = openedFrom()
   const backTo = from === 'heute' || from === 'fortschritt' ? from : undefined
+
+  // Dieselben Werte wie in den Kennzahlen oben.
+  const averages: Partial<Record<Metric, number | null>> = {
+    hr: activity.avg_hr,
+    pace: activity.avg_pace_s_per_km,
+    cadence: detail.avg_cadence_spm,
+  }
 
   const figures: { label: string; value: string; unit?: string; note?: string }[] = [
     { label: 'Distanz', value: formatKilometers(activity.distance_m), unit: 'km' },
@@ -243,6 +250,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
                 samples={samples}
                 pauses={detail.pauses}
                 metric={metric}
+                average={averages[metric] ?? null}
                 cursor={cursor}
                 highlight={range}
                 onCursor={setCursor}
@@ -302,15 +310,13 @@ function HeartZones({ detail }: { detail: ActivityDetail }) {
   const total = seconds.reduce((sum, value) => sum + value, 0)
   const high = total > 0 ? Math.round(((seconds[3] + seconds[4]) / total) * 100) : 0
   return (
-    <section className="card heart-zones" aria-labelledby="zones-heading">
-      <h2 id="zones-heading">Pulszonen</h2>
+    <ZoneCard seconds={seconds} zones={zones}>
       {detail.kind === 'easy' && high >= EASY_HIGH_SHARE && (
         <p className="zone-warning">
           Für einen lockeren Lauf warst du lange in Zone 4 oder höher: {high} % der Zeit.
         </p>
       )}
-      <ZoneRows seconds={seconds} />
-    </section>
+    </ZoneCard>
   )
 }
 
