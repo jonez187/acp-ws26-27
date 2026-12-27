@@ -51,6 +51,9 @@ class Sample:
     # Lage in der Strecke, siehe Detail.route_size.
     x: float | None
     y: float | None
+    # Nur für die Karte im Browser (US-19), None ohne Strecke.
+    lat: float | None = None
+    lon: float | None = None
 
 
 @dataclass(frozen=True)
@@ -227,6 +230,8 @@ def _samples(track: _Track) -> tuple[list[Sample], tuple[float, float] | None]:
             altitude = track.value_at(track.altitude, distance)
         cadence = track.mean_in(track.cadence, low, high)
         x, y = positions[index] if positions else (None, None)
+        lat = track.value_at(track.lat, distance) if positions else None
+        lon = track.value_at(track.lon, distance) if positions else None
         samples.append(
             Sample(
                 distance_m=round(distance, 1),
@@ -237,6 +242,9 @@ def _samples(track: _Track) -> tuple[list[Sample], tuple[float, float] | None]:
                 cadence_spm=_rounded(cadence, 0),
                 x=x,
                 y=y,
+                # Fünf Stellen sind etwa ein Meter.
+                lat=_rounded(lat, 5),
+                lon=_rounded(lon, 5),
             )
         )
     size = _route_size(positions) if positions else None

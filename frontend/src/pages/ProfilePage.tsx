@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchAiSettings, type AiSettings as AiStatus } from '../api/ai'
-import { deleteEverything } from '../api/data'
+import { fetchActivities } from '../api/activities'
 import { fetchGarmin, type GarminStatus } from '../api/garmin'
 import { fetchProfile, saveProfile, type Goal, type Profile, type ProfileView } from '../api/profile'
 import AiSettings from '../components/AiSettings'
 import ChoiceGroup, { type Choice } from '../components/ChoiceGroup'
-import ConfirmDelete from '../components/ConfirmDelete'
+import DataSettings from '../components/DataSettings'
 import GarminSettings from '../components/GarminSettings'
 import HeartRateSettings from '../components/HeartRateSettings'
 import Notice from '../components/Notice'
 import Skeleton from '../components/Skeleton'
 import { formatLongDate } from '../format'
 import { useDirection } from '../motion'
+import { isMapAllowed } from '../map'
 import { currentRoute, hrefFor, navigateTo, useSection } from '../routing'
+import { groupSessions } from '../weeks'
 import { zoneColor, zoneRanges } from '../zones'
 
 /** Was das Ziel ändert, siehe GOALS_WITH_LONG_RUN und OFFER_GOALS in app/coach/rules.py. */
@@ -46,6 +48,7 @@ const SECTIONS = [
   { section: 'puls', label: 'Puls & Zonen' },
   { section: 'ki', label: 'KI im Coach' },
   { section: 'garmin', label: 'Garmin Connect' },
+  { section: 'daten', label: 'Deine Daten' },
 ] as const
 
 type Section = (typeof SECTIONS)[number]['section']
@@ -183,6 +186,8 @@ function ProfilePage() {
         {section === 'ki' && <AiSettings />}
 
         {section === 'garmin' && <GarminSettings />}
+
+        {section === 'daten' && <DataSettings />}
       </div>
     </>
   )
@@ -202,6 +207,7 @@ function Overview({
   const [saveCount, setSaveCount] = useState(0)
   const [ai, setAi] = useState<AiStatus>()
   const [garmin, setGarmin] = useState<GarminStatus>()
+  const [runCount, setRunCount] = useState<number>()
   const goalInput = useRef<HTMLInputElement>(null)
   const isFirst = profile === null
 
@@ -209,6 +215,10 @@ function Overview({
     const controller = new AbortController()
     fetchAiSettings(controller.signal).then(setAi, () => {})
     fetchGarmin(controller.signal).then(setGarmin, () => {})
+    fetchActivities(controller.signal).then(
+      (runs) => setRunCount(groupSessions(runs, (run) => run).length),
+      () => {},
+    )
     return () => controller.abort()
   }, [])
 
@@ -329,31 +339,20 @@ function Overview({
             </span>
           </a>
         </li>
+        <li>
+          <a className="profile-tile" href={hrefFor('profil', 'daten')} data-section="daten">
+            <span className="tile-title">Deine Daten</span>
+            <span className="tile-value">
+              {runCount ?? '…'}
+              <span className="tile-unit"> {runCount === 1 ? 'Lauf' : 'Läufe'}</span>
+            </span>
+            <span className="tile-note">
+              Karte in den Läufen {isMapAllowed() ? 'an' : 'aus'}. Hier kannst du auch alles
+              löschen.
+            </span>
+          </a>
+        </li>
       </ul>
-
-      <section className="your-data" aria-labelledby="data-heading">
-        <div>
-          <h2 id="data-heading">Deine Daten</h2>
-          <p>
-            Löscht alles, was die App über dich gespeichert hat: Profil, Läufe, Hinweise an den
-            Coach, Feedback, Einstellungen zur KI und die Verbindung zu Garmin.
-          </p>
-        </div>
-        <ConfirmDelete
-          label="Alle Daten löschen"
-          question="Wirklich alle Daten löschen?"
-          confirmLabel="Alles endgültig löschen"
-          onConfirm={async () => {
-            await deleteEverything()
-            navigateTo('heute')
-          }}
-        >
-          <p>
-            Das lässt sich nicht rückgängig machen. Deine Lauf-Dateien kannst du danach wieder
-            importieren.
-          </p>
-        </ConfirmDelete>
-      </section>
     </>
   )
 }
