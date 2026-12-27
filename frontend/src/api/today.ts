@@ -70,6 +70,10 @@ export type Note = {
   alternative: Session | null
   /** true: übernommen, dann ist sie die Empfehlung. false: verworfen. null: noch offen. */
   accepted: boolean | null
+  /** Ob es auch um andere Tage geht. Die ändert man selbst in der Planung (US-36). */
+  to_plan: boolean
+  /** Der Tag, wenn es genau einer ist. */
+  plan_day: string | null
 }
 
 export type FeedbackRating = 'helpful' | 'not_helpful'

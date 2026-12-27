@@ -158,6 +158,8 @@ def test_ai_chooses_from_what_the_rules_allow(client: TestClient, ai: FakeAi) ->
         "complaint": False,
         "alternative": None,
         "accepted": None,
+        "to_plan": False,
+        "plan_day": None,
     }
     # "Warum gerade das?" begründet den Hinweis und nennt, was geplant war.
     assert found["recommendation"]["rule_text"] == "auf deinen Hinweis an den Coach geändert"
@@ -266,6 +268,47 @@ def test_alternative_can_be_accepted_or_dismissed(
     dismissed = content(client)
     assert dismissed["note"]["accepted"] is False
     assert dismissed["recommendation"]["session"] == REST_DATA
+
+
+@pytest.mark.parametrize(
+    ("other_day", "to_plan", "plan_day"),
+    [
+        ("morgen", True, "2026-12-02"),
+        ("Freitag", True, "2026-12-04"),
+        # Mehrere Tage: ohne Auswahl.
+        ("woche", True, None),
+        # Über den Tag der Empfehlung, einen Dienstag, entscheidet der Coach selbst.
+        ("Dienstag", False, None),
+        (None, False, None),
+    ],
+)
+def test_other_days_lead_to_the_planning(
+    client: TestClient, ai: FakeAi, other_day: str | None, to_plan: bool, plan_day: str | None
+) -> None:
+    before = content(client)["recommendation"]
+    ai.answer = json.dumps({"wahl": 1, "anderer_tag": other_day, "begruendung": REASON})
+
+    after = send(client, "Dann habe ich keine Zeit")["today"]["content"]
+
+    assert (after["note"]["to_plan"], after["note"]["plan_day"]) == (to_plan, plan_day)
+    # Der Coach ändert selbst keinen anderen Tag.
+    assert after["recommendation"]["session"] == before["session"]
+    assert not any(day["is_own"] for day in after["preview"])
+
+
+def test_today_is_eased_and_stays_so_after_planning(client: TestClient, ai: FakeAi) -> None:
+    ai.answer = json.dumps({"wahl": 6, "anderer_tag": "morgen", "begruendung": REASON})
+    note = send(client, "Heute keine Zeit, lieber morgen")["today"]["content"]
+    assert note["recommendation"]["session"]["kind"] == "rest" and note["note"]["to_plan"]
+
+    kinds = [day["kind"] for day in client.get("/api/plan").json()["days"]]
+    assert kinds[0] == "rest"
+    saved = client.put(
+        "/api/plan", json={"day": DAY, "kinds": ["rest", "easy", *kinds[2:]], "later": []}
+    )
+
+    assert saved.status_code == 200, saved.text
+    assert content(client)["recommendation"]["session"]["kind"] == "rest"
 
 
 def test_planned_choice_keeps_the_recommendation(client: TestClient, ai: FakeAi) -> None:
@@ -694,6 +737,36 @@ def test_parse_strips_the_reason() -> None:
         0,
         "Heute locker, 45–55 min.",
     )
+
+
+DAYS = [date(2026, 12, 1) + timedelta(days=offset) for offset in range(7)]
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("Heute nur 30 Minuten und am Freitag bin ich weg", (True, DAYS[3])),
+        ("Morgen und am Freitag bin ich weg", (True, None)),
+        ("Kann ich den Lauf von morgen heute laufen?", (False, None)),
+        ("War heute Morgen schon müde", (False, None)),
+        ("Am Sonntag war ich wandern", (False, None)),
+    ],
+)
+def test_other_day_is_found_if_the_ai_forgets_it(
+    note: str, expected: tuple[bool, date | None]
+) -> None:
+    assert choices.other_days({"anderer_tag": None}, note, "", DAYS[0], DAYS) == expected
+
+
+def test_what_the_coach_decides_himself_does_not_lead_to_the_planning() -> None:
+    tomorrow = {"anderer_tag": "morgen"}
+
+    # Die Empfehlung gilt schon für morgen, oder er zieht die Einheit von morgen gerade vor.
+    assert choices.other_days(tomorrow, "", "", DAYS[0], DAYS[1:]) == (False, None)
+    assert choices.other_days(tomorrow, "", "", DAYS[0], DAYS, [DAYS[1]]) == (False, None)
+    # Verweist die Antwort auf die Planung, gibt es immer einen Weg dorthin.
+    reason = "Andere Tage kannst du in der Planung ändern."
+    assert choices.other_days({}, "", reason, DAYS[0], DAYS) == (True, None)
 
 
 def test_note_for_tomorrow_names_weekdays() -> None:
