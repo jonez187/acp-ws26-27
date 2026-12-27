@@ -1319,6 +1319,33 @@ fieldset.plain,
   animation: feedback-pop 0.3s ease-out both;
 }
 
+/* Weg zur Planung, wenn der Hinweis andere Tage betrifft (US-36). Schließt die Antwort unten ab,
+   wie ein Vorschlag. */
+.answer-plan {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  margin-top: 4px;
+  padding: 8px 20px;
+  border-radius: 5px 5px 16px 16px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--text);
+  background: var(--deep);
+}
+
+.answer-plan:hover {
+  background: var(--raised);
+}
+
+.answer-plan:focus-visible {
+  outline-color: var(--text);
+}
+
+.has-plan :is(.suggestion, .suggestion-taken) {
+  border-radius: 5px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ai-answer .ai-explanation {
     transition: none;

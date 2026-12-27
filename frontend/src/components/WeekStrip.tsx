@@ -9,6 +9,7 @@ import {
 } from '../format'
 import { activityHref, planHref } from '../routing'
 import { RUN_KINDS, SESSION_LABELS, describeSession, formatMinutes } from '../sessions'
+import PlanLink from './PlanLink'
 
 type Props = {
   week: WeekDay[]
@@ -122,7 +123,7 @@ function WeekStrip(props: Props) {
               {canPlan && (later || planned) && (
                 <a
                   className="day-details"
-                  href={planHref(entry.day)}
+                  href={planHref()}
                   aria-label={later ? `${label}, planen` : `${formatLongDay(entry.day)} planen`}
                 />
               )}
@@ -155,14 +156,9 @@ function WeekStrip(props: Props) {
             )}
           </p>
           {canPlan && (
-            <a ref={planLink} className="button secondary plan-link" href={planHref()}>
-              <svg viewBox="0 0 20 18" width="20" height="18" aria-hidden="true">
-                <path className="easy" d="M3.5 16v-6" />
-                <path className="hard" d="M10 16V7" />
-                <path className="long" d="M16.5 16V3" />
-              </svg>
+            <PlanLink ref={planLink} className="button secondary">
               Nächste 7 Tage planen
-            </a>
+            </PlanLink>
           )}
         </div>
       )}

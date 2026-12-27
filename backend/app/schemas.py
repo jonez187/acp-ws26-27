@@ -284,6 +284,10 @@ class NoteData(BaseModel):
     alternative: SessionData | None
     # true: übernommen, dann ist die Alternative die Empfehlung. false: verworfen. null: offen.
     accepted: bool | None
+    # Ob es auch um andere Tage geht, die sich planen lassen (US-36), und welcher Tag, wenn es
+    # genau einer ist.
+    to_plan: bool
+    plan_day: date | None
 
 
 class AlternativeDecision(BaseModel):

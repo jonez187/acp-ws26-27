@@ -199,6 +199,9 @@ class DayNote(Base):
     # accepted: übernommen, verworfen oder (None) noch offen.
     alternative: Mapped[int | None]
     accepted: Mapped[bool | None]
+    # Ob es auch um andere Tage geht und um welchen (US-36).
+    to_plan: Mapped[bool | None]
+    plan_day: Mapped[date | None]
 
 
 class DayFeedback(Base):

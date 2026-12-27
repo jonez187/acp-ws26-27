@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Activity } from '../api/activities'
 import type { Note, NoteOutcome, Reaction, Recommendation, RunSummary } from '../api/today'
-import { formatHours, formatShortDay } from '../format'
+import { formatHours, formatShortDay, formatWeekdayOnly } from '../format'
 import { useHasChanged } from '../motion'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
@@ -10,6 +10,7 @@ import AiExplanation from './AiExplanation'
 import AiPanel from './AiPanel'
 import CoachNote from './CoachNote'
 import DayReaction from './DayReaction'
+import PlanLink from './PlanLink'
 
 type Props = {
   recommendation: Recommendation
@@ -54,6 +55,7 @@ function SessionCard(props: Props) {
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   if (isOpen && openedFor !== explanationKey) setOpenedFor(explanationKey)
   const details = useRef<HTMLDetailsElement>(null)
+  const hasSuggestion = !!note?.alternative && note.accepted !== false
   // Eine neue Einheit, etwa nach "Weniger Zeit", blendet sichtbar über.
   const shown = JSON.stringify([session, isGeneral, note?.text ?? null])
   const swap = useHasChanged(shown) ? ' session-swap' : ''
@@ -138,7 +140,7 @@ function SessionCard(props: Props) {
           {/* Mit Hinweis begründet die KI ihre Wahl, sonst erklärt sie die Empfehlung. */}
           {note ? (
             <div
-              className={`ai-answer${note.alternative && note.accepted !== false ? ' has-suggestion' : ''}`}
+              className={`ai-answer${hasSuggestion || note.to_plan ? ' has-suggestion' : ''}${note.to_plan ? ' has-plan' : ''}`}
             >
               <AiPanel title="Warum die KI so gewählt hat" model={note.model}>
                 <p className="ai-text">{note.reason}</p>
@@ -151,6 +153,11 @@ function SessionCard(props: Props) {
                   requestAnimationFrame(() => document.getElementById('session-title')?.focus())
                 }}
               />
+              {note.to_plan && (
+                <PlanLink className="answer-plan">
+                  {note.plan_day ? `${formatWeekdayOnly(note.plan_day)} planen` : 'Nächste 7 Tage planen'}
+                </PlanLink>
+              )}
             </div>
           ) : (
             openedFor === explanationKey && (

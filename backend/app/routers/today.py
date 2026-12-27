@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +16,7 @@ from app.ai_client import describe_error
 from app.coach import choices, explanation, note_ai
 from app.coach.choices import Note
 from app.coach.planned import PlannedDay
+from app.coach.planning import WINDOW
 from app.coach.today import Today, build_today
 from app.database import Base, SessionDep
 from app.coach.training import Intervals
@@ -188,19 +189,31 @@ def save_note(
         # Nur der Grund, siehe UnusableAnswer.
         logger.warning("Unbrauchbare Wahl der KI: %s", error)
         return NoteResult(result="invalid", today=remember_plan(session, now, request.day))
+    data = _json(answer)
+    alternative = choices.alternative(data, options, suggestions, chosen, text)
+    offered = choices.offered(recommendation, text)
+    taken = {offered[index].kind for index in (chosen, alternative) if index is not None}
+    to_plan, plan_day = choices.other_days(
+        data,
+        text,
+        reason,
+        today.today,
+        [today.day + timedelta(days=days) for days in range(WINDOW)],
+        [move.day for move in recommendation.moves if move.kind in taken],
+    )
     session.add(
         DayNote(
             day=request.day,
             text=text,
             planned=choices.session_to_json(recommendation.session),
-            options=[
-                choices.session_to_json(option) for option in choices.offered(recommendation, text)
-            ],
+            options=[choices.session_to_json(option) for option in offered],
             chosen=chosen,
             reason=reason,
             model=ai_client.model,
             created_at=now,
-            alternative=choices.alternative(_json(answer), options, suggestions, chosen, text),
+            alternative=alternative,
+            to_plan=to_plan and today.can_plan,
+            plan_day=plan_day if today.can_plan else None,
         )
     )
     session.commit()
@@ -379,6 +392,8 @@ def _note(stored: DayNote) -> Note:
         model=stored.model,
         alternative_index=stored.alternative,
         accepted=stored.accepted,
+        to_plan=bool(stored.to_plan),
+        plan_day=stored.plan_day,
     )
 
 

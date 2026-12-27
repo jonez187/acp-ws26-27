@@ -21,7 +21,7 @@ import {
   formatWeekdayOnly,
 } from '../format'
 import { nextPlan, nextToday } from '../preload'
-import { hrefFor, plannedDay, rememberPlanning } from '../routing'
+import { hrefFor, rememberPlanning } from '../routing'
 import { SESSION_LABELS, describeSession, formatMinutes } from '../sessions'
 
 const KINDS: PlanKind[] = ['rest', 'easy', 'hard', 'long']
@@ -45,6 +45,8 @@ const MOVED: Record<PlanKind, string> = {
 }
 /** So lange steht nach einer Änderung, dass sie passt. */
 const CONFIRM_MS = 2600
+/** Bis zu so vielen Pixeln Bewegung ist es ein Antippen und kein Scrollen. */
+const TAP_MOVE = 10
 
 /** Eine Meldung unter den Tagen, mit einem Vorschlag, wenn es einen gibt. */
 type Notice = {
@@ -212,10 +214,7 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
   const [dismissed, setDismissed] = useState(loadDismissed)
   const [hasFitted, setHasFitted] = useState(false)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const [selected, setSelected] = useState<number | null>(() => {
-    const index = initial.days.findIndex((entry) => entry.day === plannedDay())
-    return index < 0 ? null : index
-  })
+  const [selected, setSelected] = useState<number | null>(null)
   const status = useRef<HTMLDivElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const days = pending ?? plan.days
@@ -234,6 +233,36 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // Ein Tipp neben die Tage und die Karte hebt die Auswahl auf. Nicht über click, das kommt auf
+  // dem iPhone bei Flächen ohne Knopf nicht an.
+  const hasSelection = selected !== null
+  useEffect(() => {
+    if (!hasSelection) return
+    let start: PointerEvent | null = null
+    const onDown = (event: PointerEvent) => {
+      const isOutside = !(event.target as Element).closest('.plan-day, .plan-card')
+      start = isOutside && event.isPrimary ? event : null
+    }
+    const onUp = (event: PointerEvent) => {
+      const isTap =
+        start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < TAP_MOVE
+      start = null
+      if (isTap) setSelected(null)
+    }
+    // Beim Scrollen bricht der Browser die Berührung ab.
+    const onCancel = () => {
+      start = null
+    }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+    }
+  }, [hasSelection])
 
   useEffect(() => {
     if (!hasFitted) return

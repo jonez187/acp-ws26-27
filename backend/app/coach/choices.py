@@ -12,10 +12,12 @@ Was geht, aber nicht ideal ist, darf die KI nicht wählen, nur vorschlagen (US-2
 import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from app.coach.rules import REST, Caution, Recommendation, Session, less_time_session
 from app.coach.training import Intervals
+from app.coach.wording import weekday_text
 
 MAX_TEXT_LENGTH = 500
 
@@ -27,6 +29,16 @@ _COMPLAINT = re.compile(
     r"sticht|stechen|prell|zerr|muskelkater|blase|kreislauf|asthma|atemnot|herzrasen",
     re.IGNORECASE,
 )
+
+# Ein kommender Tag, den der Hinweis nennt. Nicht "Lauf von morgen", der soll meist auf heute, und
+# nicht "heute Morgen".
+_OTHER_DAY = re.compile(
+    r"(?<!von )(?<!vom )(?<!heute )(?<!am )(?<!guten )(?<!jeden )\b(morgen|übermorgen)\b|"
+    r"(?<!von )(?<!vom )\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b",
+    re.IGNORECASE,
+)
+# Dann ist der Tag wohl schon vorbei.
+_PAST = re.compile(r"\b(war|waren|hatte|gestern|letzte[nrs]?|gelaufen)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -47,6 +59,10 @@ class Note:
     alternative_index: int | None = None
     # None: noch offen, False: verworfen.
     accepted: bool | None = None
+    # Ob es auch um andere Tage geht (US-36). Die ändert die Person selbst in der Planung.
+    to_plan: bool = False
+    # Der Tag, wenn es genau einer ist, der sich planen lässt.
+    plan_day: date | None = None
 
     @property
     def session(self) -> Session:
@@ -140,6 +156,35 @@ def _from_wish(
         if _easy_instead_of_rest(found, chosen, index):
             return index
     return None
+
+
+def other_days(
+    data: object,
+    text: str,
+    reason: str,
+    today: date,
+    plannable: Sequence[date],
+    moved_from: Sequence[date] = (),
+) -> tuple[bool, date | None]:
+    """Ob der Hinweis andere Tage betrifft, und welchen, wenn es genau einer ist (US-36).
+
+    Das sagt die KI. Geht es auch um heute, vergisst sie es manchmal, dann zählt der Hinweis selbst.
+    plannable: die Tage der Planung, der Tag der Empfehlung zuerst. Über den entscheidet der
+    Coach selbst. moved_from: von wo er gerade eine Einheit vorzieht. Dort ist nichts mehr zu tun.
+    """
+    named = data.get("anderer_tag") if isinstance(data, dict) else None
+    found = {named.strip().lower()} if isinstance(named, str) else set()
+    found -= {"", "heute", "gestern"}
+    if not found and not _PAST.search(text):
+        found = {match.group().lower() for match in _OTHER_DAY.finditer(text)}
+    names = {weekday_text(day.weekday()).lower(): day for day in plannable}
+    names |= {"morgen": today + timedelta(days=1), "übermorgen": today + timedelta(days=2)}
+    days = {names.get(name) for name in found} - {plannable[0], *moved_from}
+    if not days:
+        # Verweist die Antwort auf die Planung, muss es auch einen Weg dorthin geben.
+        return "in der Planung" in reason, None
+    day = days.pop() if len(days) == 1 else None
+    return True, day if day in plannable else None
 
 
 def is_still_valid(note: Note, recommendation: Recommendation) -> bool:
