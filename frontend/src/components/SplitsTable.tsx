@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Segment, SegmentKind } from '../api/activities'
 import { formatDuration, formatKilometers } from '../format'
-import { axisRange, colorAt } from '../metrics'
+import { METRICS } from '../metrics'
 import Toggle from './Toggle'
 
 type Props = {
@@ -22,10 +22,10 @@ const SEGMENT_NAMES: Record<SegmentKind, string> = {
   lap: 'Runde',
 }
 
-/** "+7 m", "−3 m", "±0 m" */
+/** "+7", "−3", "0" */
 function formatElevation(meters: number): string {
-  if (meters === 0) return '±0 m'
-  return `${meters > 0 ? '+' : '−'}${Math.abs(meters)} m`
+  if (meters === 0) return '0'
+  return `${meters > 0 ? '+' : '−'}${Math.abs(meters)}`
 }
 
 /** Abschnitte mit Namen, nummeriert, wo es mehrere gleiche gibt. */
@@ -41,7 +41,8 @@ function segmentNames(segments: Segment[]): string[] {
 
 /**
  * Splits pro Kilometer und, wenn die Uhr eigene Runden aufgezeichnet hat, die Abschnitte
- * danach (US-07). Der Balken zeigt das Tempo: je länger, desto schneller.
+ * danach (US-07). Der Balken zeigt das Tempo: je länger, desto schneller. Einheiten stehen
+ * nicht in jeder Zeile, die Spalten sagen genug.
  */
 function SplitsTable({ splits, segments, onRange }: Props) {
   const isIntervals = segments?.some((segment) => segment.kind === 'work') ?? false
@@ -51,22 +52,17 @@ function SplitsTable({ splits, segments, onRange }: Props) {
   const names = view === 'segments' ? segmentNames(rows) : null
 
   const speeds = rows.map((row) => 1 / row.pace_s_per_km)
-  const slowest = Math.min(...speeds)
   const fastest = Math.max(...speeds)
   // Der schnellste Abschnitt füllt den Balken. Bei fast gleichem Tempo sollen kleine
-  // Unterschiede nicht wie große aussehen, deshalb zählt mindestens eine Spanne von 10 %.
-  const spread = Math.max(fastest - slowest, 0.1 * fastest)
-  const share = (speed: number) => 1 - (0.7 * (fastest - speed)) / spread
-  // Gefärbt wie die Pace im Diagramm: je schneller, desto wärmer.
-  const paceRange = axisRange(
-    rows.map((row) => row.pace_s_per_km),
-    60,
-  )
+  // Unterschiede nicht wie große aussehen, und ein Kilometer mit Gehen soll die anderen nicht
+  // gleich lang machen. Deshalb liegt die Spanne zwischen 10 und 35 %.
+  const spread = Math.min(Math.max(1 - Math.min(...speeds) / fastest, 0.1), 0.35)
+  const share = (speed: number) => Math.max(1 - (0.8 * (1 - speed / fastest)) / spread, 0.12)
   const hasHr = rows.some((row) => row.avg_hr !== null)
   const hasElevation = rows.some((row) => row.elevation_m !== null)
   const hasCadence = rows.some((row) => row.avg_cadence_spm !== null)
   // Auf schmalen Bildschirmen fehlt bei Abschnitten der Platz für alle Spalten.
-  const optional = names ? 'col-optional' : undefined
+  const optional = names ? 'col-optional' : ''
 
   const starts: number[] = []
   rows.reduce((start, row) => {
@@ -92,77 +88,79 @@ function SplitsTable({ splits, segments, onRange }: Props) {
       </div>
       <div className="splits-scroll">
         <table className="splits">
-        <thead>
-          <tr>
-            <th scope="col">{names ? 'Abschnitt' : 'km'}</th>
-            {names && (
-              <th scope="col" className="col-optional">
-                Distanz
-              </th>
-            )}
-            {/* Pro Kilometer sagt die Zeit dasselbe wie die Pace. */}
-            {names && <th scope="col">Zeit</th>}
-            <th scope="col" className="pace-head">
-              Pace
-            </th>
-            {hasHr && <th scope="col">Puls</th>}
-            {hasCadence && (
-              <th scope="col" className="col-optional">
-                Kadenz
-              </th>
-            )}
-            {hasElevation && (
-              <th scope="col" className={optional}>
-                Höhe
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody onMouseLeave={() => onRange(null)}>
-          {rows.map((row, index) => {
-            const isPartial = !names && row.distance_m < 999
-            return (
-              <tr
-                key={index}
-                className={row.kind === 'work' ? 'is-work' : undefined}
-                onMouseEnter={() => onRange([starts[index], starts[index] + row.distance_m])}
-              >
-                <th scope="row">
-                  {names
-                    ? names[index]
-                    : isPartial
-                      ? `${formatKilometers(row.distance_m)} km`
-                      : index + 1}
+          <thead>
+            <tr>
+              <th scope="col">{names ? 'Abschnitt' : 'Km'}</th>
+              {names && (
+                <th scope="col" className="col-optional">
+                  Km
                 </th>
-                {names && <td className="col-optional">{formatKilometers(row.distance_m)} km</td>}
-                {names && <td>{formatDuration(row.moving_time_s)}</td>}
-                <td className="pace-cell">
-                  <span className="pace-value">{formatDuration(row.pace_s_per_km)} /km</span>
-                  <span className="pace-track" aria-hidden="true">
+              )}
+              {/* Pro Kilometer sagt die Zeit dasselbe wie die Pace. */}
+              {names && <th scope="col">Zeit</th>}
+              <th scope="col" colSpan={2}>
+                Pace
+              </th>
+              {hasElevation && (
+                <th scope="col" className={`is-number ${optional}`}>
+                  Anstieg
+                </th>
+              )}
+              {hasHr && (
+                <th scope="col" className="is-number">
+                  <abbr title="Herzfrequenz in Schlägen pro Minute">HF</abbr>
+                </th>
+              )}
+              {hasCadence && (
+                <th scope="col" className="is-number col-optional">
+                  Kadenz
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody onMouseLeave={() => onRange(null)}>
+            {rows.map((row, index) => {
+              const isPartial = !names && row.distance_m < 999
+              return (
+                <tr
+                  key={index}
+                  onMouseEnter={() => onRange([starts[index], starts[index] + row.distance_m])}
+                >
+                  <th scope="row">
+                    {names
+                      ? names[index]
+                      : isPartial
+                        ? formatKilometers(row.distance_m)
+                        : index + 1}
+                  </th>
+                  {names && <td className="col-optional">{formatKilometers(row.distance_m)}</td>}
+                  {names && <td>{formatDuration(row.moving_time_s)}</td>}
+                  <td>{formatDuration(row.pace_s_per_km)}</td>
+                  <td className="pace-track" aria-hidden="true">
                     <span
-                      className="pace-bar"
+                      // Bei Intervallen stehen die schnellen Abschnitte vorne.
+                      className={
+                        isIntervals && names && row.kind !== 'work' ? 'is-quiet' : undefined
+                      }
                       style={{
                         inlineSize: `${share(speeds[index]) * 100}%`,
-                        background: colorAt('pace', row.pace_s_per_km, paceRange),
+                        background: METRICS.pace.color,
                       }}
                     />
-                  </span>
-                </td>
-                {hasHr && <td>{row.avg_hr === null ? '–' : `${row.avg_hr} bpm`}</td>}
-                {hasCadence && (
-                  <td className="col-optional">
-                    {row.avg_cadence_spm === null ? '–' : `${row.avg_cadence_spm} spm`}
                   </td>
-                )}
-                {hasElevation && (
-                  <td className={optional}>
-                    {row.elevation_m === null ? '–' : formatElevation(row.elevation_m)}
-                  </td>
-                )}
-              </tr>
-            )
-          })}
-        </tbody>
+                  {hasElevation && (
+                    <td className={`is-number ${optional}`}>
+                      {row.elevation_m === null ? '–' : formatElevation(row.elevation_m)}
+                    </td>
+                  )}
+                  {hasHr && <td className="is-number">{row.avg_hr ?? '–'}</td>}
+                  {hasCadence && (
+                    <td className="is-number col-optional">{row.avg_cadence_spm ?? '–'}</td>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
         </table>
       </div>
     </section>
