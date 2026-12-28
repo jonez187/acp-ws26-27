@@ -12,6 +12,8 @@ from math import floor
 from statistics import median, quantiles
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from app.coach.pauses import PAUSE_DAYS, Break, SickPause, find_breaks
+
 if TYPE_CHECKING:
     from app.coach.zones import Zones
 
@@ -388,6 +390,56 @@ class History:
 
     day: date
     runs: list[Run]
+    # Gemeldete Pausen (US-38), nach pauses.ended_by_runs.
+    pauses: tuple[SickPause, ...] = ()
+    # Bei verschobenen Läufen zählen die Pausen nach den Tagen, an denen gelaufen wurde.
+    actual: "History | None" = None
+
+    def ahead(self, day: date, runs: list[Run]) -> "History":
+        """Derselbe Rückblick von einem anderen Tag aus, für Vorschau und Planung."""
+        return History(day, runs, self.pauses)
+
+    @cached_property
+    def breaks(self) -> tuple[Break, ...]:
+        if self.actual:
+            return self.actual.breaks
+        return find_breaks(self.pauses, (run.day for run in self.runs), self.day)
+
+    def in_break(self, day: date) -> bool:
+        """Pause oder Wiedereinstieg. Was dort fehlt oder anders war, sagt nichts über den
+        Rhythmus. Nach sehr langen Pausen beginnt er neu."""
+        return any(
+            found.start <= day < found.until and found.days <= PAUSE_DAYS for found in self.breaks
+        )
+
+    @cached_property
+    def _counted_ages(self) -> list[tuple[int, Run]]:
+        """Wie _ages, aber ohne die Tage in Pausen und Wiedereinstieg."""
+        if not self.breaks or not self._ages:
+            return self._ages
+        oldest = self._ages[0][0]
+        away = [
+            days for days in range(1, oldest) if self.in_break(self.day - timedelta(days=days))
+        ]
+        return [(age - sum(1 for days in away if days < age), run) for age, run in self._ages]
+
+    def counted(self, first: int, last: int) -> list[Run]:
+        """Wie between, als hätte es Pausen und Wiedereinstieg nicht gegeben."""
+        return [
+            run
+            for age, run in self._counted_ages
+            if first <= age <= last and not (self.breaks and self.in_break(run.day))
+        ]
+
+    def most_minutes(self, first: int, last: int) -> float:
+        """Umfang dieser Tage. Pausen zu überspringen verschiebt die Wochen, weniger wird es
+        dadurch nicht."""
+        return max(sum(run.minutes for run in self.counted(first, last)), self.minutes(first, last))
+
+    def most_days(self, first: int, last: int) -> int:
+        """Lauftage, sonst wie most_minutes."""
+        both = (self.counted(first, last), self.between(first, last))
+        return max(len({run.day for run in runs}) for runs in both)
 
     def between(self, first: int, last: int) -> list[Run]:
         """Läufe von `first` bis `last` Tage vor der Empfehlung, 1 ist der Vortag."""
@@ -418,20 +470,20 @@ class History:
             replace(run, day=run.usual_day) if run.usual_day and run.usual_day < self.day else run
             for run in self.runs
         ]
-        return History(self.day, sorted(runs, key=lambda run: run.day))
+        return History(self.day, sorted(runs, key=lambda run: run.day), actual=self)
 
     def minutes(self, first: int, last: int) -> float:
         return sum(run.minutes for run in self.between(first, last))
 
     @cached_property
     def recent(self) -> list[Run]:
-        return self.between(1, LOOKBACK_DAYS)
+        return [run for age, run in self._counted_ages if 1 <= age <= LOOKBACK_DAYS]
 
     @cached_property
     def weeks(self) -> list[list[Run]]:
         """Die letzten vier Wochen, gerechnet ab dem Vortag. Die jüngste zuerst."""
         return [
-            self.between(7 * index + 1, 7 * index + 7) for index in range(LOOKBACK_WEEKS)
+            self.counted(7 * index + 1, 7 * index + 7) for index in range(LOOKBACK_WEEKS)
         ]
 
     @cached_property
@@ -462,8 +514,8 @@ class History:
         """
         # Vom gleichen Wochentag der Vorwoche hinge es ab, ob heute noch ein Lauf dazukommt.
         # Deshalb zählen in der letzten Woche nur die sechs Tage davor.
-        weeks = [self.between(1, 6), *self.weeks[1:]]
-        days = max(len({run.day for run in week}) for week in weeks)
+        spans = [(1, 6), *((7 * week + 1, 7 * week + 7) for week in range(1, LOOKBACK_WEEKS))]
+        days = max(self.most_days(*span) for span in spans)
         return min(max(days, USUAL_DAYS_MIN), USUAL_DAYS_MAX)
 
     @cached_property

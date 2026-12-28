@@ -113,6 +113,16 @@ export type PreviewDay = {
   is_own: boolean
 }
 
+export type Pause = {
+  start: string
+  /** Erster Tag, an dem es wieder ging. null: noch nicht. */
+  fit: string | null
+  /** Spätester Tag, der sich dafür angeben lässt. */
+  latest: string
+  /** Ob sich fit noch ändern lässt. */
+  can_change: boolean
+}
+
 export type TodayContent = {
   today: string
   /** Tag der Empfehlung: heute, nach einem heutigen Lauf morgen. */
@@ -121,6 +131,8 @@ export type TodayContent = {
   recommendation: Recommendation
   proposal: Proposal | null
   reaction: Reaction | null
+  /** Letzte Pause nach "Fühl mich nicht gut" (US-38), null ohne. */
+  pause: Pause | null
   /** Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht. */
   can_shorten: boolean
   /** Hinweis zum Tag, nach dem die KI gewählt hat. */
@@ -190,6 +202,15 @@ export function saveReaction(day: string, reaction: Reaction | null): Promise<To
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ day, reaction }),
+  })
+}
+
+/** Beendet die Pause oder korrigiert, seit welchem Tag es wieder ging. */
+export function saveFit(day: string, since: string): Promise<Today> {
+  return requestJson<Today>('/api/today/fit', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, since }),
   })
 }
 

@@ -50,7 +50,7 @@ def week_preview(
         if session.kind != "rest":
             runs.append(assumed_run(next(ids), day, session, plan))
         day += timedelta(days=1)
-        ahead = History(day, runs)
+        ahead = history.ahead(day, runs)
         session = expected_session(goal, ahead, decided_days, plan)
         days.append(PreviewDay(day, session, is_own_day(plan, day, session)))
     return days

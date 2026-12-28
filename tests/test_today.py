@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from activity_files import make_fit, make_gpx
+from app.coach.pauses import SickPause
 from app.coach.today import Today, build_today
 from app.coach.zones import current_zones
 from app.main import create_app
@@ -175,7 +176,7 @@ def test_preview_without_rhythm_and_if_unwell() -> None:
     assert build(run(1), run(3)).recommendation.rule == "too_little_data"
     assert build(run(1), run(3)).preview == []
     # Heute Ruhetag, die Tage danach wie sonst.
-    unwell = build_today(GOAL, ZONES, RHYTHM, NOW, timezone.utc, reactions={TODAY: "unwell"})
+    unwell = build_today(GOAL, ZONES, RHYTHM, NOW, timezone.utc, pauses=[SickPause(TODAY)])
     assert unwell and unwell.preview == build(*RHYTHM).preview
 
 

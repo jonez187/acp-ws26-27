@@ -11,7 +11,14 @@ from app.coach.planning import Planner, Solution
 from app.coach.today import Today
 from app.database import SessionDep
 from app.models import DayChoice, DayPlan, DayReaction
-from app.routers.today import OUTDATED, NowDep, delete_note, load_today, remember_plan
+from app.routers.today import (
+    OUTDATED,
+    NowDep,
+    delete_note,
+    end_pause,
+    load_today,
+    remember_plan,
+)
 from app.schemas import (
     PlanAfterData,
     PlanChangeData,
@@ -59,6 +66,9 @@ def save_plan(update: PlanUpdate, session: SessionDep, now: NowDep) -> PlanResul
     if kinds[0] != planner.kinds[0]:
         # Was heute neu geplant ist, gilt mehr als ein früherer Hinweis oder eine Rückmeldung.
         delete_note(session, today.day)
+        if today.reaction == "unwell":
+            # Wer heute laufen will, ist wieder fit.
+            end_pause(session, today.day)
         for model in (DayReaction, DayChoice):
             session.execute(delete(model).where(model.day == today.day))
     session.execute(delete(DayPlan).where(DayPlan.day >= today.day))

@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import cached_property
+from itertools import count as count_up, islice
 from typing import Literal
 
 from app.coach.planned import Plan, PlanKind
@@ -66,7 +67,7 @@ class Rhythm:
         fixed = {
             weekday for weekday, habit in self.habits.items() if habit not in ("off", "mixed")
         }
-        runs = self.history.at_usual_days.between(1, 7 * RECENT_WEEKS)
+        runs = self.history.at_usual_days.counted(1, 7 * RECENT_WEEKS)
         on_fixed_days = [run for run in runs if run.day.weekday() in fixed]
         return len(fixed) >= MIN_FIXED_DAYS and len(on_fixed_days) >= MIN_SHARE * len(runs)
 
@@ -92,7 +93,7 @@ class Rhythm:
         """Läufe an diesem Wochentag, auf Wunsch nur die einer Art."""
         ids = {
             run.id
-            for run in self.history.at_usual_days.between(1, 7 * MEMORY_WEEKS)
+            for run in self.history.at_usual_days.counted(1, 7 * MEMORY_WEEKS)
             if run.day.weekday() == weekday and (kind is None or self._kind([run]) == kind)
         }
         runs = [run for run in self.history.runs if run.id in ids]
@@ -116,6 +117,7 @@ class Rhythm:
             for kind in kinds:
                 if (
                     self._is_habit(kind, days)
+                    and not self.history.in_break(self.history.day - timedelta(days=days))
                     and not self._was_replanned(days)
                     and not any(self._has(kind, later) for later in range(1, days + 1))
                     and not self.was_moved_forward(kind, days)
@@ -149,7 +151,10 @@ class Rhythm:
 
     def _habit(self, days_before: int) -> Habit:
         history = self.history.at_usual_days
-        occurrences = [history.on(days_before + 7 * week) for week in range(MEMORY_WEEKS)]
+        # Wochen in einer Pause oder im Wiedereinstieg zählen nicht.
+        weeks = (days_before + 7 * week for week in count_up())
+        counted = (days for days in weeks if not history.in_break(history.day - timedelta(days=days)))
+        occurrences = [history.on(days) for days in islice(counted, MEMORY_WEEKS)]
         found = [self._kind(runs) if runs else None for runs in occurrences]
         recent = [kind for kind in found[:RECENT_WEEKS] if kind]
         kept = [kind for kind in found if kind]

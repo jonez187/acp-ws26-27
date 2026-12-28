@@ -432,11 +432,11 @@ def test_between_counts_from_the_day_before() -> None:
 
 
 def test_weeks_are_counted_from_the_day_before() -> None:
-    history = Builder().add(29, 10).add(28, 20).add(22, 30).add(8, 40).add(7, 50).add(1, 60).history
+    history = Builder().add(29, 10).add(28, 20).add(22, 30).add(14, 45).add(8, 40).add(7, 50).add(1, 60).history
 
     assert [[run.minutes for run in week] for week in history.weeks] == [
         [50, 60],
-        [40],
+        [45, 40],
         [],
         [20, 30],
     ]

@@ -59,7 +59,7 @@ def kinds(recommendation: Recommendation) -> list[str]:
 # --- Zu wenig Daten ---
 
 
-@pytest.mark.parametrize("runs", [[(13, 50), (14, 50), (15, 50)]])
+@pytest.mark.parametrize("runs", [[(8, 50), (14, 50), (15, 50)]])
 def test_too_few_runs_in_14_days(runs: list[RunSpec]) -> None:
     result = advise(runs)
 
@@ -130,7 +130,7 @@ def test_running_days_not_reached(runs: list[RunSpec]) -> None:
 
 
 def test_usual_running_days_look_back_28_days() -> None:
-    last: list[RunSpec] = [(9, 40), (4, 40), (2, 40)]
+    last: list[RunSpec] = [(20, 40), (14, 40), (9, 40), (4, 40), (2, 40)]
 
     assert advise([(28, 40), (26, 40), (23, 40), *last]).rule != "running_days_reached"
     assert advise([(31, 40), (30, 40), (29, 40), *last]).rule == "running_days_reached"
@@ -597,7 +597,8 @@ def test_volume_comes_before_the_rhythm() -> None:
 
 
 def test_too_little_data_comes_before_the_rhythm() -> None:
-    without = [DAY - timedelta(days=days) for days in range(-1, 15)]
+    # Nur ein Lauf in den 14 Tagen davor, aber keine Pause (US-38).
+    without = [DAY - timedelta(days=days) for days in range(-1, 15) if days != 7]
 
     assert rhythm_advice(MI, without=without, weeks=8).rule == "too_little_data"
 
