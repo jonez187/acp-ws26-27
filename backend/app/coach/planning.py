@@ -146,7 +146,7 @@ class Planner:
         weeks = self.history.at_usual_days
         self._strongest_weeks = [
             max(
-                weeks.minutes(back + 7 * week + 1, back + 7 * week + 7)
+                weeks.most_minutes(back + 7 * week + 1, back + 7 * week + 7)
                 for week in range(VOLUME_WEEKS)
             )
             for back in range(WINDOW)
@@ -164,7 +164,7 @@ class Planner:
         coach: list[PlanKind] = []
         runs = list(self.history.runs)
         for offset, day in enumerate(self.days):
-            ahead, row = History(day, runs), plan.get(day)
+            ahead, row = self.history.ahead(day, runs), plan.get(day)
             if offset == 0:
                 session = self.first
             elif row and (fit := plan_fit(self.goal, ahead, plan)).level != "impossible":
@@ -247,7 +247,7 @@ class Planner:
                 next_day = rows.get(day + timedelta(days=1))
                 key = (*seen, next_day.kind if next_day else None)
                 if key not in self._fits:
-                    self._fits[key] = plan_fit(self.goal, History(day, runs), rows)
+                    self._fits[key] = plan_fit(self.goal, self.history.ahead(day, runs), rows)
                 fit = self._fits[key]
             fits.append(fit)
             if fit.session != REST:
@@ -262,7 +262,8 @@ class Planner:
         sessions = []
         for offset in range(WINDOW, WINDOW + AHEAD):
             day = self.history.day + timedelta(days=offset)
-            session = expected_session(self.goal, History(day, runs), self.decided_days, rows)
+            ahead = self.history.ahead(day, runs)
+            session = expected_session(self.goal, ahead, self.decided_days, rows)
             sessions.append(session)
             if session != REST:
                 runs.append(assumed_run(-1 - offset, day, session, rows))
@@ -339,7 +340,7 @@ class Planner:
         if sessions[-1].kind in _BEFORE:
             weekday = weekday_text((day - timedelta(days=1)).weekday())
             return f"am {weekday} davor {_BEFORE[sessions[-1].kind]} liegt"
-        return _TOO_MUCH if has_volume_increased(History(day, runs), rows) else None
+        return _TOO_MUCH if has_volume_increased(self.history.ahead(day, runs), rows) else None
 
     def _rows(
         self, kinds: Sequence[PlanKind], later: Mapping[date, PlanKind]

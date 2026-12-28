@@ -19,6 +19,8 @@ type Props = {
   session: SessionKind
   /** Voraussichtliche Einheiten nach dem Tag der Empfehlung (US-28). */
   preview: PreviewDay[]
+  /** In der Pause gilt die Vorschau nur, wenn es am nächsten Tag wieder geht (US-38). */
+  isPaused: boolean
   /** Ob sich die Tage ab der Empfehlung planen lassen (US-33). */
   canPlan: boolean
   /** Ob nach Sonntag schon etwas selbst geplant ist. */
@@ -50,7 +52,7 @@ function runLines(runs: RunSummary[]): string[] {
  * und mit der Tastatur, was an dem Tag war oder kommt.
  */
 function WeekStrip(props: Props) {
-  const { week, today, day, session, preview, canPlan, hasLaterPlan, planLink } = props
+  const { week, today, day, session, preview, isPaused, canPlan, hasLaterPlan, planLink } = props
   const coming = new Map(preview.map((entry) => [entry.day, entry]))
   const hasOwn = preview.some((entry) => entry.is_own)
   const ownText = hasOwn
@@ -143,9 +145,11 @@ function WeekStrip(props: Props) {
         <div className="week-footer">
           <p className="hint week-legend">
             {preview.some((entry) => !entry.is_own) && (
-              <span aria-hidden="true">
-                <span className="pill expected" />
-                voraussichtlich
+              <span aria-hidden={!isPaused}>
+                <span className="pill expected" aria-hidden="true" />
+                {isPaused
+                  ? `wenn du ${day === today ? 'morgen' : 'übermorgen'} wieder fit bist`
+                  : 'voraussichtlich'}
               </span>
             )}
             {(hasOwn || hasLaterPlan) && (

@@ -112,12 +112,27 @@ class DayChoice(Base):
 
 
 class DayReaction(Base):
-    """Rückmeldung zur Empfehlung eines Tages, z. B. "weniger Zeit" (US-08)."""
+    """Rückmeldung zur Empfehlung eines Tages, z. B. "weniger Zeit" (US-08). "Fühl mich nicht
+    gut" gilt länger und steht in SickLeave."""
 
     __tablename__ = "day_reaction"
 
     day: Mapped[date] = mapped_column(primary_key=True)
     reaction: Mapped[str]
+
+
+class SickLeave(Base):
+    """Pause von "Fühl mich nicht gut" bis "Wieder fit" (US-38), siehe app/coach/pauses.py.
+
+    Ein Grund wird nicht gespeichert. Die Tage bleiben, damit der Coach den Rhythmus von davor
+    behält.
+    """
+
+    __tablename__ = "sick_leave"
+
+    start: Mapped[date] = mapped_column(primary_key=True)
+    # Erster Tag, an dem es wieder ging. None: noch nicht, oder ein Lauf hat die Pause beendet.
+    fit: Mapped[date | None]
 
 
 class DayPlan(Base):

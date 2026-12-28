@@ -1,6 +1,13 @@
 import { useRef, useState } from 'react'
 import type { Activity } from '../api/activities'
-import type { Note, NoteOutcome, Reaction, Recommendation, RunSummary } from '../api/today'
+import type {
+  Note,
+  NoteOutcome,
+  Pause,
+  Reaction,
+  Recommendation,
+  RunSummary,
+} from '../api/today'
 import { formatHours, formatShortDay, formatWeekdayOnly } from '../format'
 import { useHasChanged } from '../motion'
 import { describeSession, formatMinutes, RUN_KINDS } from '../sessions'
@@ -10,6 +17,7 @@ import AiExplanation from './AiExplanation'
 import AiPanel from './AiPanel'
 import CoachNote from './CoachNote'
 import DayReaction from './DayReaction'
+import PauseControls from './PauseControls'
 import PlanLink from './PlanLink'
 
 type Props = {
@@ -21,6 +29,11 @@ type Props = {
   reaction: Reaction | null
   canShorten: boolean
   onReact: (reaction: Reaction | null) => Promise<void>
+  pause: Pause | null
+  today: string
+  /** Wie dayLabel, als Datum. */
+  day: string
+  onFit: (since: string) => Promise<void>
   /** Siehe DayReaction. */
   shortRun: boolean | null
   onShortRun: (chosen: boolean) => Promise<void>
@@ -45,9 +58,10 @@ function runMinutes(minutes: number): string {
 /** Die empfohlene Einheit mit Ablauf und Begründung. Die Farbe zeigt die Art. */
 function SessionCard(props: Props) {
   const { recommendation, usedRuns, activities, dayLabel, reaction, canShorten, onReact } = props
-  const { note, onNote, onDecideAlternative, onTextShown } = props
+  const { note, onNote, onDecideAlternative, onTextShown, pause } = props
   const { session, is_general: isGeneral, facts, rule_text: ruleText } = recommendation
   const text = describeSession(session)
+  const isSick = pause !== null && pause.fit === null
   // Die KI wird erst gefragt, wenn jemand die Begründung sehen will. Danach bleibt die
   // Erklärung stehen, auch beim Zuklappen, sonst springt der Inhalt beim Schließen.
   const [isOpen, setIsOpen] = useState(false)
@@ -96,25 +110,48 @@ function SessionCard(props: Props) {
             ))}
           </div>
         )}
-        <p className="session-summary">{text.summary}</p>
+        <p className="session-summary">
+          {isSick ? 'Pause, bis du wieder fit bist.' : text.summary}
+        </p>
         {recommendation.plan_problem && !note && (
           <p className="session-plan-problem">{recommendation.plan_problem}</p>
         )}
       </div>
 
-      <DayReaction
-        reaction={reaction}
-        day={dayLabel.toLowerCase()}
-        canShorten={canShorten}
-        onReact={onReact}
-        shortRun={props.shortRun}
-        onShortRun={props.onShortRun}
-      />
+      {/* Ab dem zweiten Tag der Pause zählt nur, ob es wieder geht. */}
+      {(!isSick || pause.start === props.day) && (
+        <DayReaction
+          reaction={reaction}
+          day={dayLabel.toLowerCase()}
+          canShorten={canShorten}
+          onReact={async (next) => {
+            await onReact(next)
+            // Nach einem Rückfall verschwinden diese Knöpfe, per Tastatur ginge der Fokus verloren.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) {
+                document.getElementById('session-title')?.focus()
+              }
+            })
+          }}
+          shortRun={props.shortRun}
+          onShortRun={props.onShortRun}
+        />
+      )}
+      {pause && (
+        <PauseControls
+          key={pause.start}
+          pause={pause}
+          today={props.today}
+          day={props.day}
+          onFit={props.onFit}
+        />
+      )}
 
       <CoachNote
         note={note}
         reaction={reaction}
         day={dayLabel.toLowerCase()}
+        onPause={() => onReact('unwell')}
         onSend={async (text) => {
           const outcome = await onNote(text)
           // Sonst sieht man nicht, dass der Hinweis angekommen ist und was die KI dazu sagt.
@@ -126,6 +163,19 @@ function SessionCard(props: Props) {
           return outcome
         }}
       />
+
+      {isSick && (
+        <details>
+          <summary>Wann wieder laufen?</summary>
+          <ul className="pause-help">
+            <li>Nach Fieber oder Grippe: nach 2 bis 3 Tagen ohne Beschwerden</li>
+            <li>Nach einer Verletzung: wenn 30 min schnelles Gehen nicht wehtut</li>
+            <li>
+              Bei Schmerzen in der Brust, Atemnot oder Herzrasen: erst ärztlich abklären lassen
+            </li>
+          </ul>
+        </details>
+      )}
 
       <details
         ref={details}

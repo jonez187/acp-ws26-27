@@ -563,6 +563,81 @@ fieldset.plain,
   font-weight: 600;
 }
 
+/* Pause nach "Fühl mich nicht gut" (US-38) */
+
+.pause-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pause-days p {
+  margin: 0 6px 0 0;
+  font-weight: 700;
+}
+
+/* Kleiner Kalender mit den Tagen der Pause */
+.pause-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 48px));
+  gap: 4px;
+  width: 100%;
+}
+
+.pause-calendar > span {
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.pause-calendar button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--deep);
+  background: rgb(255 255 255 / 35%);
+  cursor: pointer;
+}
+
+.pause-calendar button:hover {
+  background: rgb(255 255 255 / 65%);
+}
+
+.pause-calendar button[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--deep);
+}
+
+.pause-calendar button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--deep);
+}
+
+.pause-calendar button[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.pause-calendar small {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.pause-help {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 14px 20px;
+}
+
 /* Hinweis zum Tag an den Coach (US-15) */
 
 .coach-note {

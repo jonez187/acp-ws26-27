@@ -4,6 +4,7 @@ import {
   decideProposal,
   fetchToday,
   saveFeedback,
+  saveFit,
   saveNote,
   saveReaction,
   type FeedbackRating,
@@ -31,13 +32,14 @@ type ContentProps = {
   content: TodayContent
   onDecide: (choice: ProposalChoice | null) => Promise<void>
   onReact: (reaction: Reaction | null) => Promise<void>
+  onFit: (since: string) => Promise<void>
   onNote: (text: string | null) => Promise<NoteOutcome>
   onDecideAlternative: (accept: boolean) => Promise<void>
   onRate: (rating: FeedbackRating, comment: string | null, source: TextSource) => Promise<void>
 }
 
 function Content(props: ContentProps) {
-  const { content, onDecide, onReact, onNote, onDecideAlternative, onRate } = props
+  const { content, onDecide, onReact, onFit, onNote, onDecideAlternative, onRate } = props
   const { recommendation, proposal, week, last_run: lastRun, activities } = content
   const runs = week.flatMap((entry) => entry.runs)
   const distance = runs.reduce((sum, run) => sum + run.distance_m, 0)
@@ -83,6 +85,10 @@ function Content(props: ContentProps) {
         reaction={content.reaction}
         canShorten={content.can_shorten}
         onReact={onReact}
+        pause={content.pause}
+        today={content.today}
+        day={content.day}
+        onFit={onFit}
         shortRun={isShortRun ? proposal.choice === 'accept' : null}
         onShortRun={(chosen) => onDecide(chosen ? 'accept' : null)}
         note={content.note}
@@ -113,6 +119,7 @@ function Content(props: ContentProps) {
           day={content.day}
           session={recommendation.session.kind}
           preview={content.preview}
+          isPaused={content.pause !== null && content.pause.fit === null}
           canPlan={content.can_plan}
           hasLaterPlan={content.has_later_plan}
           planLink={planLink}
@@ -180,6 +187,9 @@ function TodayPage() {
         }}
         onReact={async (reaction) => {
           show(await saveReaction(content.day, reaction))
+        }}
+        onFit={async (since) => {
+          show(await saveFit(content.day, since))
         }}
         onNote={async (text) => {
           const { result, today } = await saveNote(content.day, text)

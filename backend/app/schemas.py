@@ -329,6 +329,26 @@ class ReactionDecision(BaseModel):
     reaction: Reaction | None
 
 
+class FitDecision(BaseModel):
+    """Seit wann es nach einer Pause wieder geht (US-38)."""
+
+    # Tag der Empfehlung.
+    day: date
+    since: date
+
+
+class PauseData(BaseModel):
+    """Die letzte gemeldete Pause, siehe app/coach/today.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    start: date
+    # Erster Tag, an dem es wieder ging, null in der Pause.
+    fit: date | None
+    latest: date
+    can_change: bool
+
+
 class RunSummaryData(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -370,6 +390,8 @@ class TodayContent(BaseModel):
     proposal: ProposalData | None
     # Rückmeldung zum Tag, null ohne.
     reaction: Reaction | None
+    # Letzte Pause nach "Fühl mich nicht gut" (US-38), null ohne.
+    pause: PauseData | None
     # Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht.
     can_shorten: bool
     # Hinweis zum Tag, nach dem die KI gewählt hat (US-15).

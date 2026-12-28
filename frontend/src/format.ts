@@ -29,6 +29,11 @@ export function formatShortWeekday(day: string): string {
   return shortWeekdayFormat.format(parseDay(day)).replace('.', '')
 }
 
+/** "2026-12-01" → "Dez" */
+export function formatMonthShort(day: string): string {
+  return parseDay(day).toLocaleDateString('de-DE', { month: 'short' }).slice(0, 3)
+}
+
 /** "2026-12-01" → "Di, 01.12." */
 export function formatShortDay(day: string): string {
   return `${formatShortWeekday(day)}, ${dayMonthFormat.format(parseDay(day))}`.replace(/\.?$/, '.')

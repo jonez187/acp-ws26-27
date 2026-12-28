@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.ai_client import describe_error
 from app.coach import choices, explanation, note_ai
 from app.coach.choices import Note
+from app.coach.pauses import SickPause
 from app.coach.planned import PlannedDay
 from app.coach.planning import WINDOW
 from app.coach.today import Today, build_today
@@ -31,6 +32,7 @@ from app.models import (
     DayReaction,
     PlannedWorkout,
     Profile,
+    SickLeave,
 )
 from app.routers.ai import AiClientDep, has_note_consent, is_enabled
 from app.routers.profile import zones_of
@@ -41,6 +43,7 @@ from app.schemas import (
     ExplanationData,
     FeedbackData,
     FeedbackRequest,
+    FitDecision,
     NoteRequest,
     NoteResult,
     ProposalDecision,
@@ -142,7 +145,25 @@ def react(decision: ReactionDecision, session: SessionDep, now: NowDep) -> Today
     # dann für eine andere und wird verworfen.
     if {content.reaction, decision.reaction} - {None, "fits"}:
         delete_note(session, decision.day)
-    _store(session, DayReaction, decision.day, reaction=decision.reaction)
+    if decision.reaction == "unwell":
+        start_pause(session, decision.day)
+    elif content.reaction == "unwell":
+        end_pause(session, decision.day)
+    reaction = None if decision.reaction == "unwell" else decision.reaction
+    _store(session, DayReaction, decision.day, reaction=reaction)
+    return remember_plan(session, now, decision.day)
+
+
+@router.put("/fit")
+def fit_again(decision: FitDecision, session: SessionDep, now: NowDep) -> TodayData:
+    """Beendet die Pause an einem Tag oder korrigiert, seit wann es wieder ging (US-38)."""
+    content = _today(session, now).content
+    if content is None or content.day != decision.day or content.pause is None:
+        raise HTTPException(409, OUTDATED)
+    if not content.pause.start < decision.since <= content.pause.latest:
+        raise HTTPException(422, "An diesem Tag kann die Pause nicht geendet haben.")
+    delete_note(session, decision.day)
+    end_pause(session, decision.since)
     return remember_plan(session, now, decision.day)
 
 
@@ -328,6 +349,42 @@ def _store(session: Session, model: type[Base], day: date, **values: str | None)
     session.commit()
 
 
+def _last_pause(session: Session) -> SickLeave | None:
+    return session.scalars(select(SickLeave).order_by(SickLeave.start.desc())).first()
+
+
+def start_pause(session: Session, day: date) -> None:
+    last = _last_pause(session)
+    if last and last.fit is None and last.start < day:
+        # Ein Lauf hatte sie beendet, sonst wäre man noch in dieser Pause.
+        last.fit = _first_run_day(session, last.start)
+        if last.fit is None:
+            return
+    if last and last.fit == day:
+        # Doch noch nicht fit.
+        last.fit = None
+    elif last is None or last.start != day:
+        session.add(SickLeave(start=day))
+    session.commit()
+
+
+def end_pause(session: Session, fit: date) -> None:
+    """fit: erster Tag, an dem es wieder geht. Am selben Tag war es keine Pause."""
+    last = _last_pause(session)
+    if last is None:
+        return
+    if last.start >= fit:
+        session.delete(last)
+    else:
+        last.fit = fit
+    session.commit()
+
+
+def _first_run_day(session: Session, start: date) -> date | None:
+    days = (run.astimezone().date() for run in session.scalars(select(Activity.start_time)))
+    return min((day for day in days if day >= start), default=None)
+
+
 def delete_note(session: Session, day: date) -> None:
     session.execute(delete(DayNote).where(DayNote.day == day))
     session.commit()
@@ -357,7 +414,12 @@ def load_today(
         stored.day: Intervals(stored.count, stored.work_s, stored.rest_s)
         for stored in session.scalars(select(PlannedWorkout))
     }
-    reactions = {stored.day: stored.reaction for stored in session.scalars(select(DayReaction))}
+    # Vor US-38 stand auch "Fühl mich nicht gut" hier.
+    reactions = {
+        stored.day: stored.reaction
+        for stored in session.scalars(select(DayReaction))
+        if stored.reaction != "unwell"
+    }
     notes = (
         {stored.day: _note(stored) for stored in session.scalars(select(DayNote))}
         if with_note
@@ -378,6 +440,7 @@ def load_today(
             )
             for stored in session.scalars(select(DayPlan))
         },
+        pauses=[SickPause(row.start, row.fit) for row in session.scalars(select(SickLeave))],
     )
     return profile.goal, today, activities
 

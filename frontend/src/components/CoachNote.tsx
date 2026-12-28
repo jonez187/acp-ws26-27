@@ -16,6 +16,8 @@ type Props = {
   day: string
   /** Wirft, wenn der Hinweis nicht gesendet werden konnte. null entfernt ihn. */
   onSend: (text: string | null) => Promise<NoteOutcome>
+  /** Beginnt die Pause, siehe PauseControls. Wirft, wenn das nicht ging. */
+  onPause: () => Promise<void>
 }
 
 type SendState = 'idle' | 'sending' | 'error' | 'invalid' | 'failed'
@@ -32,7 +34,7 @@ const PROBLEMS: Partial<Record<SendState, string>> = {
  * Hinweis zum Tag in eigenen Worten (US-15). Die KI wählt danach aus dem, was die Regeln
  * erlauben. Vor dem ersten Senden wird die Einwilligung abgefragt.
  */
-function CoachNote({ note, reaction, day, onSend }: Props) {
+function CoachNote({ note, reaction, day, onSend, onPause }: Props) {
   const [settings, setSettings] = useState<AiSettings>()
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -96,6 +98,17 @@ function CoachNote({ note, reaction, day, onSend }: Props) {
     }
   }
 
+  async function pause() {
+    if (sending) return
+    setSendState('sending')
+    try {
+      await onPause()
+      setSendState('idle')
+      requestAnimationFrame(() => document.getElementById('session-title')?.focus())
+    } catch {
+      setSendState('failed')
+    }
+  }
 
   if (!isEditing && note) {
     return (
@@ -105,7 +118,17 @@ function CoachNote({ note, reaction, day, onSend }: Props) {
             <strong>Dein Hinweis:</strong> „{note.text}“
           </p>
           {note.complaint && (
-            <p>Bei starken oder anhaltenden Beschwerden lass das bitte ärztlich abklären.</p>
+            <>
+              <p>Bei starken oder anhaltenden Beschwerden lass das bitte ärztlich abklären.</p>
+              <button
+                type="button"
+                className="reaction-button"
+                aria-disabled={sending}
+                onClick={() => void pause()}
+              >
+                Pause, bis ich wieder fit bin
+              </button>
+            </>
           )}
           <div className="coach-note-actions">
             <button

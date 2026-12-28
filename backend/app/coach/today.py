@@ -1,13 +1,15 @@
 """Stellt zusammen, was die Seite "Heute" zeigt."""
 
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from app.coach.choices import Note, is_still_valid
+from app.coach.pauses import ONE_DAY, SickPause, ended_by_runs, find_breaks
 from app.coach.planned import Plan, active_plan, with_usual_days
 from app.coach.preview import PreviewDay, week_preview
 from app.coach.rules import (
+    REST,
     ProposalChoice,
     Reaction,
     Recommendation,
@@ -59,6 +61,19 @@ class WeekDay:
 
 
 @dataclass(frozen=True)
+class PauseState:
+    """Die letzte gemeldete Pause (US-38)."""
+
+    start: date
+    # Erster Tag, an dem es wieder ging, None in der Pause.
+    fit: date | None
+    # Spätester Tag, der sich dafür angeben lässt.
+    latest: date
+    # Ob sich fit noch ändern lässt: solange ein anderer Tag etwas ändern könnte.
+    can_change: bool
+
+
+@dataclass(frozen=True)
 class Today:
     today: date
     # Tag der Empfehlung: heute, nach einem heutigen Lauf morgen.
@@ -66,6 +81,7 @@ class Today:
     headline: str
     recommendation: Recommendation
     reaction: Reaction | None
+    pause: PauseState | None
     # Ob "weniger Zeit" etwas ändern würde. An Ruhetagen nicht.
     can_shorten: bool
     # Hinweis zum Tag, nach dem die KI gewählt hat (US-15). None ohne oder wenn er nicht
@@ -99,12 +115,13 @@ def build_today(
     planned: Mapping[date, Intervals] | None = None,
     notes: Mapping[date, Note] | None = None,
     plan: Plan | None = None,
+    pauses: Sequence[SickPause] = (),
 ) -> Today | None:
     """Ohne Läufe None. Ohne Zeitzone gilt die des Rechners.
 
     choices, reactions, notes: Entscheidungen zu Vorschlägen, Rückmeldungen und Hinweise
     zum Tag. Sie gelten nur für ihren Tag. planned: an einem Tag geplante Intervalle. plan: die
-    eigene Planung, auch vergangener Tage.
+    eigene Planung, auch vergangener Tage. pauses: gemeldete Pausen, auch vergangene.
     """
     # Läufe in der Zukunft entstehen durch eine falsch gestellte Uhr.
     current = [run for run in stored if run.start_time <= now]
@@ -116,7 +133,12 @@ def build_today(
     today = now.astimezone(timezone).date()
     is_today = runs[-1].day < today
     runs = with_usual_days(runs, plan or {})
-    history = History(today if is_today else today + timedelta(days=1), runs)
+    day = today if is_today else today + timedelta(days=1)
+    pauses = ended_by_runs(pauses, (run.day for run in runs))
+    is_sick = any(pause.covers(day) for pause in pauses)
+    # Wie es weitergeht, rechnet der Coach so, als ginge es am nächsten Tag wieder.
+    assumed = [pause if pause.fit else replace(pause, fit=day + ONE_DAY) for pause in pauses]
+    history = History(day, runs, tuple(assumed))
     plan = active_plan(plan or {}, history)
     summaries = [
         RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run), run.part_ids)
@@ -128,7 +150,7 @@ def build_today(
 
     choice = (choices or {}).get(history.day)
     decided = set(choices or {})
-    reaction = (reactions or {}).get(history.day)
+    reaction = "unwell" if is_sick else (reactions or {}).get(history.day)
     recommendation = recommend(goal, history, is_today, choice, reaction, decided, plan)
     without_reaction = (
         recommend(goal, history, is_today, choice, None, decided, plan)
@@ -154,6 +176,7 @@ def build_today(
         headline=_headline(sum(len(entry.runs) for entry in week), recommendation, is_today),
         recommendation=recommendation,
         reaction=reaction,
+        pause=_pause_state(pauses, history),
         # Hat die KI nach dem Hinweis einen Ruhetag gewählt, gibt es auch nichts zu kürzen.
         can_shorten=without_reaction.session.kind != "rest"
         and (note is None or note.session.kind != "rest"),
@@ -170,9 +193,26 @@ def build_today(
         ),
         history=history,
         plan=plan,
-        coach_session=expected_session(goal, history, decided, plan),
+        # Die Pause ist keine eigene Planung.
+        coach_session=REST if is_sick else expected_session(goal, history, decided, plan),
         decided_days=decided,
     )
+
+
+def _pause_state(pauses: Sequence[SickPause], history: History) -> PauseState | None:
+    if not pauses or pauses[-1].start > history.day:
+        return None
+    last = pauses[-1]
+    if last.covers(history.day):
+        return PauseState(last.start, None, history.day, can_change=False)
+    latest = next((run.day for run in history.runs if run.day >= last.start), history.day)
+    # Am längsten dauert der Wiedereinstieg, wenn es erst am spätesten Tag wieder ging.
+    longest = (*pauses[:-1], replace(last, fit=latest))
+    can_change = latest > last.start + ONE_DAY and any(
+        found.is_reported and history.day < found.until
+        for found in find_breaks(longest, (run.day for run in history.runs), history.day)
+    )
+    return PauseState(last.start, last.fit, latest, can_change)
 
 
 def _headline(run_count: int, recommendation: Recommendation, is_today: bool) -> str:

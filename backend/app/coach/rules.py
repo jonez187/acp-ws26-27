@@ -20,6 +20,14 @@ from app.coach.planned import (
     plan_kind,
     single_added_run,
 )
+from app.coach.pauses import (
+    COMEBACK_DAYS,
+    EASY_RUNS,
+    LONGEST_SHORT_PAUSE,
+    ONE_DAY,
+    PAUSE_DAYS,
+    Break,
+)
 from app.coach.rhythm import DemandingKind, Habit, Rhythm
 from app.coach.workouts import FOCUS_NAMES, Focus, Workout, next_workout, other_focus
 from app.coach.training import (
@@ -44,6 +52,7 @@ SessionKind = Literal["rest", "short", "easy", "long", "hard"]
 RuleId = Literal[
     "comeback",
     "too_little_data",
+    "after_pause",
     "rhythm_rest",
     "free_day_after_break",
     "running_days_reached",
@@ -89,10 +98,9 @@ WISH_LONG_AHEAD, WISH_LONG_GAP = 2, 5
 WISH_HARD_SHARE = 1 / 3
 # Ab so vielen Tagen ohne Lauf wird ein freier Tag im Rhythmus zu einem lockeren Lauf.
 BREAK_DAYS = 4
-# Nach mehr als so vielen Tagen ohne Lauf (drei Wochen) beginnt ein Wiedereinstieg. Er dauert
-# so viele Tage ab dem ersten Lauf danach, mit diesem Anteil der Dauer von vor der Pause je
-# Woche. Nach kürzeren Pausen geht es wie gewohnt weiter.
-PAUSE_DAYS, COMEBACK_DAYS = 21, 21
+# Nach einer langen Pause dauert der Wiedereinstieg drei Wochen ab dem ersten Lauf danach, mit
+# diesem Anteil der Dauer von vor der Pause je Woche. Nach kürzeren gemeldeten Pausen gilt der
+# erste Anteil in der ersten Hälfte (US-38), siehe app/coach/pauses.py.
 COMEBACK_SHARES = (2 / 3, 5 / 6, 1.0)
 # Harte Einheiten ohne erkannten Rhythmus gibt es erst nach regelmäßigen Wochen.
 REGULAR_RUN_DAYS, REGULAR_WEEKS = 2, 3
@@ -279,7 +287,7 @@ def recommend(
     """
     if reaction == "unwell":
         # Das Befinden geht vor, auch bei zu wenig Daten. Vorgeschlagen wird nichts.
-        return _unwell()
+        return _unwell(history)
     situation = Situation(goal, history, Rhythm(history, plan or {}), is_today)
     situation, recommendation = _decide(situation, choice, decided_days)
     recommendation = _with_wishes(situation, recommendation)
@@ -366,9 +374,12 @@ def _with_growth(situation: Situation, recommendation: Recommendation) -> Recomm
     history = situation.history
     if situation.goal not in GOALS_WITH_LONG_RUN or recommendation.session.kind != "easy":
         return recommendation
-    if recommendation.rule in ("comeback", "too_little_data") or not history.runs:
+    if recommendation.rule in ("comeback", "too_little_data", "after_pause") or not history.runs:
         return recommendation
     earlier_day = history.day - timedelta(days=GROWTH_DAYS)
+    # In einer Pause wächst nichts, das holt der Coach danach nicht sofort auf.
+    if any(found.until > earlier_day for found in history.breaks):
+        return recommendation
     earlier = [run for run in history.runs if run.day < earlier_day]
     # Ohne genug Daten von damals ist kein Vergleich möglich.
     if not earlier or history.runs[0].day > earlier_day - timedelta(days=LOOKBACK_DAYS):
@@ -449,6 +460,8 @@ def _session_for(
         return _long_session(history)
     if any(history.is_demanding(run) for run in history.on(1)):
         return _short_session(history)
+    if easing := _easing(history):
+        return _easing_session(history, easing)
     easy = replace(recommendation, session=_easy_session(history))
     return _with_growth(situation, easy).session
 
@@ -467,6 +480,11 @@ def _plan_problem(
         if recommendation.session == REST:
             return recommendation.facts[-1]
         return "Nach deiner Pause sind die ersten drei Wochen nur locker."
+    if easing := _easing(history):
+        if kind in ("hard", "long"):
+            return _easing_limit(easing)
+        if problem := _easing_rest(history, easing):
+            return problem
     if (
         recommendation.session == REST
         and len(_days(history.between(1, WEEK_BEFORE))) == WEEK_BEFORE
@@ -620,6 +638,9 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
     # Ein offener Vorschlag steht ohnehin zur Wahl.
     covered = {planned, proposal.session.kind if proposal else planned}
     blocked = _nothing_on_request(situation, recommendation)
+    easing = _easing(history)
+    # Nach einer Pause geht ein lockerer Lauf eher als etwas Hartes oder Langes.
+    demanding_blocked = blocked or (_easing_limit(easing) if easing else None)
     # Auf Wunsch nie der siebte Lauftag in Folge. Den langen Lauf vorzuziehen geht trotzdem, er
     # kommt nicht dazu, sondern tauscht den Tag.
     extra_blocked = blocked
@@ -635,7 +656,7 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
         (s for s in (recommendation.session, proposal and proposal.session) if s and s.kind == "hard"),
         None,
     )
-    if planned_hard and planned_hard.focus and not blocked:
+    if planned_hard and planned_hard.focus and not demanding_blocked:
         wishes.append(_hard_session(next_workout(history, other_focus(planned_hard.focus))))
     if planned == "rest":
         if extra_blocked:
@@ -643,7 +664,7 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
         else:
             wishes.append(_short_session(history))
     if "hard" not in covered:
-        problem = extra_blocked or _hard_wish_problem(situation, planned)
+        problem = demanding_blocked or extra_blocked or _hard_wish_problem(situation, planned)
         # Die Art im Wechsel zuerst, dann die andere.
         due = next_workout(history)
         sessions = [_hard_session(due), _hard_session(next_workout(history, other_focus(due.focus)))]
@@ -657,7 +678,7 @@ def _with_wishes(situation: Situation, recommendation: Recommendation) -> Recomm
         if not problem and moved:
             moves.append(Move("hard", moved))
     if "long" not in covered:
-        problem = blocked or _long_wish_problem(situation)
+        problem = demanding_blocked or _long_wish_problem(situation)
         session = _long_session(history)
         if problem:
             limits.append(Limit("long", problem))
@@ -686,6 +707,8 @@ def _nothing_on_request(situation: Situation, recommendation: Recommendation) ->
         return "Nach deiner Pause sind die ersten drei Wochen nur locker."
     if rule == "too_little_data":
         return f"Dafür sind es noch zu wenige Läufe in den {MIN_RUNS_DAYS} Tagen davor."
+    if (easing := _easing(history)) and (reason := _easing_rest(history, easing)):
+        return reason
     if has_volume_increased(history, situation.rhythm.plan):
         return "Du bist in den 7 Tagen davor deutlich mehr gelaufen als in den Wochen davor."
     if recommendation.session.kind != "rest":
@@ -694,7 +717,8 @@ def _nothing_on_request(situation: Situation, recommendation: Recommendation) ->
     # davor. Die laufende Woche zählt dafür nicht, sonst höbe jeder Wunsch die Grenze an.
     days = len(_days(history.between(1, WEEK_BEFORE)))
     ran = f"In den {WEEK_BEFORE} Tagen davor warst du schon an {days} Tagen laufen, "
-    if days > max(len(_days(week)) for week in history.weeks[1:]):
+    weeks = range(1, LOOKBACK_WEEKS)
+    if days > max(history.most_days(7 * week + 1, 7 * week + 7) for week in weeks):
         return f"{ran}öfter als sonst in einer Woche."
     if rule == "running_days_reached":
         return f"{ran}das ist so oft wie üblich."
@@ -827,16 +851,23 @@ def _days_text(days: int) -> str:
 # --- Rückmeldung zum Tag ---
 
 
-def _unwell() -> Recommendation:
+def _unwell(history: History) -> Recommendation:
+    """Pause, bis es wieder geht (US-38)."""
+    facts = ["Du fühlst dich nicht gut."]
+    easing = _easing(history)
+    if easing is None:
+        facts.append("Das Training läuft dir nicht weg. Danach geht es wie gewohnt weiter.")
+    else:
+        facts += [
+            f"Pause seit {day_text(easing.start)}",
+            "Das Training läuft dir nicht weg. Danach geht es erst einmal locker weiter.",
+        ]
     return Recommendation(
         rule="unwell",
         rule_text="dein Befinden geht vor",
         session=REST,
         alternatives=[],
-        facts=[
-            "Du fühlst dich nicht gut.",
-            "Das Training läuft dir nicht weg. Danach geht es wie gewohnt weiter.",
-        ],
+        facts=facts,
         used_runs=[],
     )
 
@@ -874,6 +905,9 @@ def _less_time(planned: Recommendation, is_today: bool) -> Recommendation:
 
 def _too_little_data(situation: Situation) -> Recommendation | None:
     history = situation.history
+    # Eine Pause macht die Daten davor nicht wertlos.
+    if len(history.counted(1, MIN_RUNS_DAYS)) >= MIN_RUNS:
+        return None
     runs = history.between(1, MIN_RUNS_DAYS)
     if len(runs) >= MIN_RUNS:
         return None
@@ -968,10 +1002,8 @@ def _comeback(situation: Situation) -> Recommendation | None:
             else f"Diese Woche schon {len(_days(runs))} Lauftage, so viele wie vor der Pause."
         )
         return Recommendation(session=REST, alternatives=[], facts=[*facts, reason], **common)
-    low, high = (_rounded(factor * share * before.usual_minutes) for factor in EASY_FACTORS)
-    session = Session("easy", _span(max(low, SHORT_MINIMUM[0]), max(high, SHORT_MINIMUM[1])))
     return Recommendation(
-        session=session,
+        session=_shorter_easy(before, share),
         alternatives=[REST],
         facts=[*facts, "Die ersten drei Wochen nur locker, anfangs etwas kürzer."],
         **common,
@@ -984,6 +1016,13 @@ def _last_pause(history: History) -> tuple[date, date | None] | None:
     runs = history.runs
     if not runs:
         return None
+    # Eine lange gemeldete Pause zählt auch, wenn der Abstand zwischen den Läufen kürzer war.
+    reported = _reported_break(history)
+    if reported and reported.days > LONGEST_SHORT_PAUSE:
+        before = [run.day for run in runs if run.day < reported.start]
+        after = [run.day for run in runs if run.day >= reported.restart]
+        if before:
+            return before[-1], after[0] if after else None
     if (history.day - runs[-1].day).days > PAUSE_DAYS:
         return runs[-1].day, None
     for earlier, later in zip(reversed(runs[:-1]), reversed(runs)):
@@ -992,6 +1031,97 @@ def _last_pause(history: History) -> tuple[date, date | None] | None:
         if (later.day - earlier.day).days > PAUSE_DAYS:
             return earlier.day, later.day
     return None
+
+
+def _reported_break(history: History) -> Break | None:
+    """Die gemeldete Pause, wenn der Tag in ihrem Wiedereinstieg liegt."""
+    reported = [found for found in history.breaks if found.is_reported]
+    return next((found for found in reported if found.restart <= history.day < found.until), None)
+
+
+def _easing(history: History) -> Break | None:
+    """Die Pause, nach der dieser Tag noch locker sein soll (US-38)."""
+    return _reported_break(history) or next(
+        (found for found in history.breaks if found.restart <= history.day < found.until), None
+    )
+
+
+def _is_early(history: History, easing: Break) -> bool:
+    """In der ersten Hälfte nach einer gemeldeten Pause sind die Läufe kürzer."""
+    since = (history.day - easing.restart).days
+    return easing.is_reported and 2 * since < (easing.until - easing.restart).days
+
+
+def _easing_limit(easing: Break) -> str:
+    if easing.is_reported:
+        return f"Nach deiner Pause ist bis {day_text(easing.until - ONE_DAY)} nur Lockeres dran."
+    return "Nach deiner Pause sind die ersten beiden Läufe nur locker."
+
+
+def _easing_rest(history: History, easing: Break) -> str | None:
+    """Warum nach einer Pause an diesem Tag auch kein lockerer Lauf dran ist."""
+    if any(history.is_demanding(run) for run in history.on(1)):
+        return "Nach der Pause nicht am Tag nach einem harten oder langen Lauf."
+    # Wer schon lange wieder fit ist, aber nicht lief, fängt trotzdem gerade erst an.
+    without_runs = any(
+        not found.is_reported and found.restart <= history.day < found.until
+        for found in history.breaks
+    )
+    if (without_runs or _is_early(history, easing)) and history.on(1):
+        return "Am Anfang nach der Pause nicht an zwei Tagen hintereinander."
+    return None
+
+
+def _easing_session(history: History, easing: Break) -> Session:
+    if not _is_early(history, easing):
+        return _easy_session(history)
+    return _shorter_easy(history, COMEBACK_SHARES[0])
+
+
+def _shorter_easy(history: History, share: float) -> Session:
+    low, high = (_rounded(factor * share * history.usual_minutes) for factor in EASY_FACTORS)
+    return Session("easy", _span(max(low, SHORT_MINIMUM[0]), max(high, SHORT_MINIMUM[1])))
+
+
+def _after_pause(situation: Situation) -> Recommendation | None:
+    """Nach einer Pause erst einmal nur locker, an den üblichen Lauftagen (US-38).
+
+    Die Gründe nennen nur die Pause, nicht das Befinden, denn sie gehen auch an die KI."""
+    history = situation.history
+    easing = _easing(history)
+    if easing is None:
+        return None
+    runs = history.between(1, WEEK_BEFORE)
+    if easing.is_reported:
+        shorter = ", anfangs etwas kürzer" if _is_early(history, easing) else ""
+        last_day = day_text(easing.until - ONE_DAY)
+        facts = [
+            f"Deine Pause bis {day_text(easing.restart - ONE_DAY)}: {easing.days} Tage",
+            f"Bis {last_day} nur locker{shorter}",
+        ]
+    else:
+        facts = [
+            f"Vor deinem Lauf am {day_text(easing.restart)}: {easing.days} Tage ohne Lauf"
+            if easing.restart < history.day
+            else f"Seit {day_text(easing.start - ONE_DAY)} kein Lauf",
+            f"Die ersten {EASY_RUNS} Läufe nach der Pause nur locker",
+        ]
+    rest = _easing_rest(history, easing)
+    if not rest and situation.habit == "off":
+        # Nach einer Pause ohne Meldung geht es auch an einem freien Tag los.
+        if easing.is_reported or history.between(1, BREAK_DAYS):
+            rest = f"{weekday_text(history.day.weekday())}s läufst du meist nicht."
+    if not rest and situation.habit in (None, "mixed") and len(_days(runs)) >= history.usual_days:
+        rest = f"Diese Woche schon {len(_days(runs))} Lauftage, so viele wie üblich."
+    session = REST if rest else _easing_session(history, easing)
+    return Recommendation(
+        rule="after_pause",
+        rule_text="Wiedereinstieg nach einer Pause",
+        session=session,
+        alternatives=[] if rest else [REST],
+        facts=[*facts, rest or _usual_fact(history)],
+        used_runs=runs,
+    )
 
 
 def _running_days_reached(situation: Situation) -> Recommendation | None:
@@ -1233,6 +1363,7 @@ def _easy(situation: Situation) -> Recommendation:
 _RULES: list[Callable[[Situation], Recommendation | None]] = [
     _comeback,
     _too_little_data,
+    _after_pause,
     _rhythm_rest,
     _running_days_reached,
     _day_after_hard_or_long,
@@ -1375,7 +1506,9 @@ def _long_session(history: History) -> Session:
         # ein Wettkampf, zählt höchstens so viel wie der mittlere der letzten plus LONG_INCREASE.
         middle = median_low(run.minutes for run in history.last_long_runs)
         base = min(history.last_long_runs[-1].minutes, middle + LONG_INCREASE)
-        if base + LONG_INCREASE <= LONG_MAX_FACTOR * history.usual_minutes:
+        # Nach einer Pause erst einmal so lang wie davor.
+        paused = any(found.start > history.last_long_runs[-1].day for found in history.breaks)
+        if not paused and base + LONG_INCREASE <= LONG_MAX_FACTOR * history.usual_minutes:
             low, high = max(base, threshold), base + LONG_INCREASE
         else:
             # Nicht länger als zuletzt.
@@ -1429,7 +1562,9 @@ def _has_long_run(history: History) -> bool:
 
 def _strongest_week(history: History) -> float:
     """Die meisten Minuten in einer der drei Wochen vor der letzten."""
-    return max(sum(run.minutes for run in week) for week in history.weeks[1:])
+    return max(
+        history.most_minutes(7 * week + 1, 7 * week + 7) for week in range(1, LOOKBACK_WEEKS)
+    )
 
 
 def has_volume_increased(history: History, plan: Plan) -> bool:

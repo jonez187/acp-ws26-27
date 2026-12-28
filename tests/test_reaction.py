@@ -266,12 +266,11 @@ def test_reaction_is_kept_after_restart(client: TestClient, tmp_path: Path) -> N
 
 
 def test_reaction_only_applies_to_its_day(client: TestClient, tmp_path: Path) -> None:
-    react(client, "unwell")
+    react(client, "less_time")
 
     with make_client(tmp_path, NOW + timedelta(days=1)) as next_day:
         found = content(next_day)
         assert found["reaction"] is None
-        assert found["recommendation"]["rule"] != "unwell"
 
 
 def test_reaction_for_tomorrow_after_todays_run(client: TestClient) -> None:
