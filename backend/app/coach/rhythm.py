@@ -2,13 +2,13 @@
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, field
-from datetime import timedelta
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from functools import cached_property
 from itertools import count as count_up, islice
 from typing import Literal
 
-from app.coach.planned import Plan, PlanKind
+from app.coach.planned import Plan, PlanKind, matches
 from app.coach.training import History, Run, RunKind
 
 # mixed: Es wird gelaufen, aber mal so und mal so. off: Es wird nicht gelaufen.
@@ -30,6 +30,8 @@ MIN_SHARE = 2 / 3
 MOVED_DAYS = 3
 # So viele Tage danach wird eine ausgefallene Einheit noch zum Nachholen vorgeschlagen.
 MAKE_UP_DAYS = 2
+# Ab so vielen Tagen ohne Lauf wird ein freier Tag im Rhythmus zu einem lockeren Lauf.
+BREAK_DAYS = 4
 
 # Von der anstrengendsten zur leichtesten Art, bei mehreren Läufen an einem Tag.
 _BY_EFFORT: list[RunKind] = ["hard", "long", "unknown", "easy"]
@@ -188,3 +190,44 @@ class Rhythm:
             run.is_hard if kind == "hard" else self.history.is_long(run)
             for run in self.history.on(days_before)
         )
+
+
+def with_extra_runs(history: History) -> list[Run]:
+    """Merkt sich lockere Läufe der letzten Woche, die an sonst freien Tagen dazukamen.
+
+    So kostet ein einzelner davon keine andere Einheit, auch wenn er nicht geplant war (siehe
+    planned.single_added_run). Fiel kurz davor oder danach ein üblicher lockerer Lauf aus, ersetzt
+    er diesen und kam nicht dazu.
+    """
+    replanned = {run.usual_day for run in history.runs}
+    replaced: set[date] = set()
+    extra: set[int] = set()
+    for run in history.between(1, 7):
+        before = [other for other in history.runs if other.day < run.day]
+        if run.usual_day or not before or not matches(history, run, "easy"):
+            continue
+        rhythm = Rhythm(history.ahead(run.day, before))
+        # Nach einer Lücke schlägt der Coach den Lauf am freien Tag selbst vor.
+        if (
+            not rhythm.exists
+            or rhythm.today != "off"
+            or not rhythm.history.between(1, BREAK_DAYS)
+        ):
+            continue
+        around = (run.day + timedelta(days=by) for by in (-1, 1, -2, 2, -3, 3))
+        missed = next(
+            (
+                day
+                for day in around
+                if day < history.day
+                and rhythm.habits[day.weekday()] == "easy"
+                and not history.on((history.day - day).days)
+                and day not in replanned | replaced
+            ),
+            None,
+        )
+        if missed:
+            replaced.add(missed)
+        else:
+            extra.add(run.id)
+    return [replace(run, is_extra=True) if run.id in extra else run for run in history.runs]

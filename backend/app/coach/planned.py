@@ -47,13 +47,29 @@ def plan_kind(kind: str) -> PlanKind:
     return cast(PlanKind, "easy" if kind == "short" else kind)
 
 
-def single_added_run(plan: Plan, first: date, last: date) -> date | None:
+def single_added_run(
+    history: History, plan: Plan, first: date, last: date, coming: Plan | None = None
+) -> date | None:
     """Der Tag, wenn in dieser Zeit genau ein Lauf dazukam und er locker ist.
 
     Einer mehr ist nie zu viel, auch wenn der Umfang bei wenigen Läufen dadurch stark steigt.
+    Dazu zählt auch, wenn jemand an einem freien Tag ungeplant läuft oder eine Einheit verschiebt
+    und an ihrem ursprünglichen Tag trotzdem läuft.
+    coming: kommende Tage, für die gilt, dass sie so gelaufen werden.
     """
-    added = [day for day, row in plan.items() if first <= day <= last and row.is_added]
-    return added[0] if len(added) == 1 and plan[added[0]].kind == "easy" else None
+    coming = coming or {}
+    moved_from = {run.usual_day for run in history.runs} | {
+        row.from_day for row in coming.values()
+    }
+    added = {day: row.kind == "easy" for day, row in plan.items() if row.is_added}
+    for day, row in coming.items():
+        if day in moved_from and row.kind != "rest" and row.from_day is None:
+            added[day] = row.kind == "easy"
+    for run in history.runs:
+        if run.is_extra or (run.day in moved_from and run.usual_day is None):
+            added[run.day] = matches(history, run, "easy")
+    found = [(day, is_easy) for day, is_easy in added.items() if first <= day <= last]
+    return found[0][0] if len(found) == 1 and found[0][1] else None
 
 
 def matches(history: History, run: Run, kind: PlanKind) -> bool:

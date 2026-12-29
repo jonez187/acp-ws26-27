@@ -47,7 +47,7 @@ def read_plan(session: SessionDep, now: NowDep) -> PlanData:
 def save_plan(update: PlanUpdate, session: SessionDep, now: NowDep) -> PlanResult:
     """Übernimmt die Planung, wenn sie geht. Sonst kommt der Grund zurück und, wenn es eine gibt,
     eine Lösung mit einer zweiten Verschiebung."""
-    today, planner = _planner(session, now)
+    today, planner = _planner(session, now, tuple(update.coach_kinds or ()))
     if today.day != update.day:
         raise HTTPException(409, OUTDATED)
     kinds: tuple[PlanKind, ...] = tuple(update.kinds)
@@ -97,7 +97,9 @@ def reset_plan(session: SessionDep, now: NowDep) -> PlanData:
     return _plan_data(*_planner(session, now))
 
 
-def _planner(session: SessionDep, now: NowDep) -> tuple[Today, Planner]:
+def _planner(
+    session: SessionDep, now: NowDep, coach: tuple[PlanKind, ...] = ()
+) -> tuple[Today, Planner]:
     loaded = load_today(session, now)
     if loaded is None or loaded[1] is None or not loaded[1].can_plan:
         raise HTTPException(409, "Dafür gibt es noch zu wenige Läufe.")
@@ -109,6 +111,7 @@ def _planner(session: SessionDep, now: NowDep) -> tuple[Today, Planner]:
         today.coach_session,
         today.plan,
         today.decided_days,
+        coach,
     )
     return today, planner
 
@@ -150,6 +153,7 @@ def _plan_data(today: Today, planner: Planner) -> PlanData:
             for day, fit in planner.problems.items()
         ],
         is_own=planner.is_own,
+        held_back=planner.held_back,
         moves=[PlanMoveData.model_validate(option) for option in planner.moves()],
         changes=[PlanChangeData.model_validate(option) for option in planner.changes()],
     )

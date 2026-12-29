@@ -28,7 +28,7 @@ from app.coach.pauses import (
     PAUSE_DAYS,
     Break,
 )
-from app.coach.rhythm import DemandingKind, Habit, Rhythm
+from app.coach.rhythm import BREAK_DAYS, DemandingKind, Habit, Rhythm
 from app.coach.workouts import FOCUS_NAMES, Focus, Workout, next_workout, other_focus
 from app.coach.training import (
     LOOKBACK_DAYS,
@@ -96,8 +96,6 @@ WISH_LONG_AHEAD, WISH_LONG_GAP = 2, 5
 # Wären mit einer zweiten harten Einheit in 7 Tagen mehr als dieser Anteil der Läufe hart, geht
 # sie auf Wunsch, ist aber nicht ideal.
 WISH_HARD_SHARE = 1 / 3
-# Ab so vielen Tagen ohne Lauf wird ein freier Tag im Rhythmus zu einem lockeren Lauf.
-BREAK_DAYS = 4
 # Nach einer langen Pause dauert der Wiedereinstieg drei Wochen ab dem ersten Lauf danach, mit
 # diesem Anteil der Dauer von vor der Pause je Woche. Nach kürzeren gemeldeten Pausen gilt der
 # erste Anteil in der ersten Hälfte (US-38), siehe app/coach/pauses.py.
@@ -1568,18 +1566,31 @@ def _strongest_week(history: History) -> float:
 
 
 def has_volume_increased(history: History, plan: Plan) -> bool:
-    history = history.at_usual_days
-    if history.runs[0].day > history.day - timedelta(days=LOOKBACK_DAYS):
+    usual = history.at_usual_days
+    if usual.runs[0].day > history.day - timedelta(days=LOOKBACK_DAYS):
         return False
-    minutes = history.minutes(1, 7)
-    # Ein einzelner selbst geplanter lockerer Lauf mehr kostet keine andere Einheit.
+    minutes = usual.minutes(1, 7)
+    # Ein einzelner lockerer Lauf mehr kostet keine andere Einheit.
     added = single_added_run(
-        plan, history.day - timedelta(days=7), history.day - timedelta(days=1)
+        history, plan, history.day - timedelta(days=7), history.day - timedelta(days=1)
     )
     if added:
-        runs = history.on((history.day - added).days)
-        minutes -= sum(run.minutes for run in runs if matches(history, run, "easy"))
-    return minutes > VOLUME_FACTOR * _strongest_week(history)
+        minutes -= sum(
+            run.minutes
+            for run in history.on((history.day - added).days)
+            if run.usual_day is None and matches(history, run, "easy")
+        )
+    return minutes > VOLUME_FACTOR * _strongest_week(usual)
+
+
+def is_held_back(goal: str, history: History, plan: Plan) -> bool:
+    """Ob eine harte oder lange Einheit an diesem Tag nur wegen des Umfangs ausfällt."""
+    situation = Situation(goal, history, Rhythm(history, plan), True)
+    if _first_rule(situation).rule != "volume_increased":
+        return False
+    others = (rule for rule in _RULES if rule is not _volume_increased)
+    found = next(found for rule in others if (found := rule(situation)) is not None)
+    return found.session.kind in ("hard", "long")
 
 
 def _since(history: History, days: int) -> str:

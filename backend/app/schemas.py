@@ -531,6 +531,9 @@ class PlanUpdate(BaseModel):
     day: date
     kinds: Annotated[list[PlanKind], Field(min_length=7, max_length=7)]
     later: Annotated[list[PlannedLater], Field(max_length=2)] = []
+    # Beim Rückgängigmachen, was der Coach damals vorgeschlagen hatte. Rechnet er inzwischen
+    # anders, gälte sein alter Vorschlag sonst als eigene Änderung.
+    coach_kinds: Annotated[list[PlanKind], Field(min_length=7, max_length=7)] | None = None
     # Tag, auf den etwas verschoben wurde. Geht es nicht, bleibt er bei der Lösung unverändert.
     target: date | None = None
 
@@ -559,6 +562,8 @@ class PlanData(BaseModel):
     problems: list[PlanChangeData]
     # Ob etwas vom Vorschlag des Coaches abweicht.
     is_own: bool
+    # Tage, an denen der Coach nur wegen des gestiegenen Umfangs locker statt hart oder lang plant.
+    held_back: list[date]
     moves: list[PlanMoveData]
     changes: list[PlanChangeData]
 
