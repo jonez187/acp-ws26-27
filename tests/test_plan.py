@@ -1,6 +1,7 @@
 """Die nächsten 7 Tage planen (US-33)."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from activity_files import make_fit
 from app.clock import get_now
 from app.coach.planned import Plan, PlanKind, PlannedDay, active_plan, with_usual_days
 from app.coach.planning import Planner
-from app.coach.rhythm import Rhythm
+from app.coach.rhythm import Rhythm, with_extra_runs
 from app.coach.rules import Recommendation, expected_session, recommend
 from app.coach.training import History, Run
 from app.main import create_app
@@ -47,6 +48,7 @@ def usual_runs(until: date, weeks: int = 8) -> list[Run]:
 def planner(day: date, runs: list[Run] | None = None, plan: Plan | None = None) -> Planner:
     runs = usual_runs(day) if runs is None else runs
     history = History(day, with_usual_days(runs, plan or {}))
+    history = replace(history, runs=with_extra_runs(history))
     plan = active_plan(plan or {}, history)
     session = recommend(GOAL, history, True, plan=plan).session
     return Planner(GOAL, history, session, expected_session(GOAL, history, (), plan), plan)
@@ -171,6 +173,80 @@ def test_added_runs_of_the_days_before_count_too() -> None:
     assert tuesday.check(kinds("ehrrlre"), {}).verdict.level == "fits"
 
 
+@pytest.mark.parametrize(("ran_monday", "expected"), [(True, "hrrlrre"), (False, "hrrlrre")])
+def test_run_on_the_day_of_a_moved_one_costs_no_session(ran_monday: bool, expected: str) -> None:
+    # Den lockeren Lauf von Dienstag auf Montag gelegt und am Dienstag trotzdem gelaufen. Mit
+    # kürzeren langen Läufen sind das über 30 % mehr als sonst.
+    tuesday = MONDAY + timedelta(days=1)
+    runs = [replace(run, minutes=60) if run.minutes == 85 else run for run in usual_runs(MONDAY)]
+    if ran_monday:
+        runs.append(run(900, MONDAY, 55))
+    runs.append(run(901, tuesday, 55))
+    plan = {MONDAY: PlannedDay("easy", "rest", tuesday, MONDAY)}
+
+    week = planner(tuesday + timedelta(days=1), runs, plan)
+
+    assert (letters(week.kinds), week.held_back) == (expected, [])
+
+
+@pytest.mark.parametrize(
+    ("added", "expected"),
+    [
+        # Einmal am freien Montag gelaufen, ohne es zu planen.
+        ([(0, 60, False)], "hrrl"),
+        # Zwei sind zu viel, und ein langer zählt immer.
+        ([(0, 60, False), (-1, 60, False)], "erre"),
+        ([(0, 85, False)], "erre"),
+    ],
+)
+def test_single_unplanned_easy_run_costs_no_session(
+    added: list[tuple[int, int, bool]], expected: str
+) -> None:
+    runs = usual_runs(MONDAY + timedelta(days=2))
+    for index, (offset, minutes, is_hard) in enumerate(added):
+        runs.append(run(900 + index, MONDAY + timedelta(days=offset), minutes, is_hard))
+
+    week = planner(MONDAY + timedelta(days=2), sorted(runs, key=lambda run: run.day))
+
+    assert letters(week.kinds)[:4] == expected
+
+
+def test_run_instead_of_a_missed_one_is_not_extra() -> None:
+    # Dienstag ausgefallen, dafür am Donnerstag gelaufen.
+    friday = MONDAY + timedelta(days=4)
+    runs = [found for found in usual_runs(friday) if found.day != MONDAY + timedelta(days=1)]
+    thursday = run(900, MONDAY + timedelta(days=3), 55)
+
+    assert not any(found.is_extra for found in with_extra_runs(History(friday, [*runs, thursday])))
+
+
+def test_days_held_back_by_the_volume_are_named() -> None:
+    # Zwei zusätzliche Läufe am Wochenende davor.
+    runs = [*usual_runs(MONDAY), run(900, MONDAY, 60), run(901, MONDAY - timedelta(days=1), 60)]
+    tuesday = MONDAY + timedelta(days=1)
+
+    week = planner(tuesday + timedelta(days=1), [*runs, run(902, tuesday, 55)])
+
+    assert week.kinds[0] == "easy"
+    assert week.held_back[0] == tuesday + timedelta(days=1)
+
+
+def test_undo_brings_back_an_earlier_suggestion() -> None:
+    # Der Coach plante hart und lang, rechnet inzwischen aber vorsichtiger.
+    runs = [*usual_runs(MONDAY), run(900, MONDAY, 60), run(901, MONDAY - timedelta(days=1), 60)]
+    runs.append(run(902, MONDAY + timedelta(days=1), 55))
+    wednesday, earlier = MONDAY + timedelta(days=2), kinds("hrrlrre")
+    history = History(wednesday, runs)
+    session = expected_session(GOAL, history, (), {})
+    week = Planner(GOAL, history, session, session, {}, (), earlier)
+
+    plan = week.rows_to_store(earlier, {})
+
+    assert week.check(earlier, {}).verdict.level == "fits"
+    restored = planner(wednesday, runs, plan)
+    assert (restored.kinds, restored.coach, restored.is_own) == (earlier, earlier, False)
+
+
 def test_planned_day_is_the_recommendation() -> None:
     plan = planner(MONDAY).rows_to_store(kinds("rrehrlr"), {})
     thursday = MONDAY + timedelta(days=3)
@@ -268,8 +344,10 @@ def test_plan_is_saved_undone_and_reset(client: TestClient) -> None:
     assert [day["is_own"] for day in preview] == [True, True, True, False, False, False]
 
     assert save(client, "rehrrlr")["plan"] == before
-    save(client, "rrehrlr")
+    moved = save(client, "rrehrlr")["plan"]
     assert client.delete("/api/plan").json() == before
+    coach = [day["coach_kind"] for day in moved["days"]]
+    assert save(client, "rrehrlr", coach_kinds=coach)["plan"] == moved
 
 
 def test_impossible_plan_is_not_saved(client: TestClient) -> None:

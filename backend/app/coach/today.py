@@ -8,6 +8,7 @@ from app.coach.choices import Note, is_still_valid
 from app.coach.pauses import ONE_DAY, SickPause, ended_by_runs, find_breaks
 from app.coach.planned import Plan, active_plan, with_usual_days
 from app.coach.preview import PreviewDay, week_preview
+from app.coach.rhythm import with_extra_runs
 from app.coach.rules import (
     REST,
     ProposalChoice,
@@ -139,6 +140,7 @@ def build_today(
     # Wie es weitergeht, rechnet der Coach so, als ginge es am nächsten Tag wieder.
     assumed = [pause if pause.fit else replace(pause, fit=day + ONE_DAY) for pause in pauses]
     history = History(day, runs, tuple(assumed))
+    history = replace(history, runs=with_extra_runs(history))
     plan = active_plan(plan or {}, history)
     summaries = [
         RunSummary(run.id, run.day, run.distance_m, run.minutes, history.kind(run), run.part_ids)

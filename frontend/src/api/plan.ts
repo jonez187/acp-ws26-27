@@ -28,6 +28,9 @@ export type PlannedLater = { day: string; kind: 'hard' | 'long' }
 /** Die Planung, wie sie gespeichert wird: die Art für jeden der 7 Tage und was danach kommt. */
 export type PlanState = { kinds: PlanKind[]; later: PlannedLater[] }
 
+/** Ein früherer Stand, mit den Vorschlägen des Coaches von damals. */
+export type PlanSnapshot = PlanState & { coachKinds: PlanKind[] }
+
 /** Eine zweite Einheit, die verschoben wird, damit die Planung passt. */
 export type PlanSolution = PlanState & { kind: PlanKind; day: string }
 
@@ -46,6 +49,8 @@ export type Plan = {
   problems: PlanChange[]
   /** Ob etwas vom Vorschlag des Coaches abweicht. */
   is_own: boolean
+  /** Tage, an denen der Coach nur wegen des gestiegenen Umfangs locker plant. */
+  held_back: string[]
   /** Was passiert, wenn zwei Tage tauschen. Paare mit derselben Art fehlen. */
   moves: { days: [string, string]; verdict: Verdict }[]
   /** Was passiert, wenn ein Tag so geändert wird. */
@@ -66,13 +71,13 @@ export function fetchPlan(signal: AbortSignal): Promise<Plan> {
 /** target: der Tag, auf den etwas verschoben wurde. Eine Lösung lässt ihn, wie er ist. */
 export function savePlan(
   day: string,
-  { kinds, later }: PlanState,
+  { kinds, later, coachKinds }: PlanState & Partial<PlanSnapshot>,
   target: string | null,
 ): Promise<PlanResult> {
   return requestJson<PlanResult>('/api/plan', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ day, kinds, later, target }),
+    body: JSON.stringify({ day, kinds, later, target, coach_kinds: coachKinds }),
   })
 }
 

@@ -6463,7 +6463,7 @@ details[open]::details-content {
 }
 
 .plan-footer,
-.plan-footer > div {
+.plan-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6474,6 +6474,12 @@ details[open]::details-content {
   justify-content: space-between;
   min-height: 40px;
   margin-top: 16px;
+}
+
+.plan-hints {
+  flex: 1 1 280px;
+  display: grid;
+  gap: 6px;
 }
 
 .plan-footer .hint {
@@ -6661,7 +6667,8 @@ details[open]::details-content {
     font-size: 0.9rem;
   }
 
-  .plan-footer > div {
+  .plan-hints,
+  .plan-actions {
     flex: 1 0 100%;
   }
 

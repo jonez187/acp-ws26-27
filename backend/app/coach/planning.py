@@ -25,6 +25,7 @@ from app.coach.rules import (
     Session,
     expected_session,
     has_volume_increased,
+    is_held_back,
     nominal_minutes,
     plan_fit,
 )
@@ -127,10 +128,13 @@ class Planner:
     first_coach: Session
     plan: Plan
     decided_days: Collection[date] = ()
+    # Die Vorschläge des Coaches. Beim Rückgängigmachen die von damals, sonst berechnet.
+    coach: tuple[PlanKind, ...] = ()
     # Was geplant war, aber nicht mehr geht.
     problems: dict[date, PlanFit] = field(default_factory=dict)
-    # Die Vorschläge des Coaches, die geltende Planung und Einheiten nach den 7 Tagen.
-    coach: tuple[PlanKind, ...] = ()
+    # Tage, an denen der Coach nur wegen des Umfangs nichts Hartes oder Langes vorschlägt.
+    held_back: list[date] = field(default_factory=list)
+    # Die geltende Planung und Einheiten nach den 7 Tagen.
     kinds: tuple[PlanKind, ...] = ()
     later: dict[date, PlanKind] = field(default_factory=dict)
     _fits: dict[object, PlanFit] = field(default_factory=dict)
@@ -180,9 +184,11 @@ class Planner:
             expected = plan_kind(self.first_coach.kind) if offset == 0 else kind
             kinds.append(kind)
             coach.append(row.coach_kind if row else expected)
+            if kind == coach[-1] == "easy" and is_held_back(self.goal, ahead, plan):
+                self.held_back.append(day)
             if session != REST:
                 runs.append(assumed_run(-1 - offset, day, session, plan))
-        self.kinds, self.coach = tuple(kinds), tuple(coach)
+        self.kinds, self.coach = tuple(kinds), self.coach or tuple(coach)
         self.later = {
             day: row.kind
             for day, row in plan.items()
@@ -295,10 +301,13 @@ class Planner:
         if self.history.runs[0].day > self.history.day - timedelta(days=LOOKBACK_DAYS):
             return Verdict()
         found = Verdict()
+        coming = {day: row for day, row in rows.items() if day >= self.history.day}
         for back, minutes in enumerate(self._minutes(rows)):
             strongest = self._strongest_weeks[back]
             # Was der Coach selbst vorschlägt und ein einzelner lockerer Lauf mehr sind nie zu viel.
-            if minutes <= self._coach_minutes[back] or single_added_run(rows, *self._period(back)):
+            if minutes <= self._coach_minutes[back] or single_added_run(
+                self.history, rows, *self._period(back), coming
+            ):
                 continue
             # Eine Planung, die schon gilt, lässt sich weiter umstellen.
             if minutes > max(VOLUME_IMPOSSIBLE * strongest, self._now_minutes[back]):

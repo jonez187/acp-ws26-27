@@ -7,6 +7,7 @@ import {
   type Plan,
   type PlanDay,
   type PlanKind,
+  type PlanSnapshot,
   type PlanSolution,
   type PlanState,
   type Verdict,
@@ -99,8 +100,18 @@ function storeDismissed(keys: string[]) {
   }
 }
 
-function stateOf({ days, later }: Plan): PlanState {
-  return { kinds: days.map((entry) => entry.kind), later }
+function snapshotOf({ days, later }: Plan): PlanSnapshot {
+  return {
+    kinds: days.map((entry) => entry.kind),
+    later,
+    coachKinds: days.map((entry) => entry.coach_kind),
+  }
+}
+
+/** "Mittwoch", "Mittwoch und Samstag" */
+function weekdayList(days: string[]): string {
+  const names = days.map(formatWeekdayOnly)
+  return [names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' und ')
 }
 
 function swapped(days: PlanDay[], from: number, to: number): PlanDay[] {
@@ -208,7 +219,7 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
   // Eine Änderung ist schon zu sehen, bevor das Backend antwortet.
   const [pending, setPending] = useState<PlanDay[] | null>(null)
   const [isSaving, setIsSaving] = useState(false)
-  const [history, setHistory] = useState<PlanState[]>([])
+  const [history, setHistory] = useState<PlanSnapshot[]>([])
   const [rejected, setRejected] = useState<Notice | null>(null)
   const [dismissed, setDismissed] = useState(loadDismissed)
   const [hasFitted, setHasFitted] = useState(false)
@@ -332,7 +343,7 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
         setRejected({ tone: 'impossible', title, reason: verdict.reason, solution })
         return
       }
-      setHistory((entries) => [...entries, stateOf(plan)])
+      setHistory((entries) => [...entries, snapshotOf(plan)])
       show(saved)
       setHasFitted(saved.verdict.level === 'fits')
     })
@@ -389,7 +400,7 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
     setSelected(null)
     void run(async () => {
       const saved = await resetPlan()
-      setHistory((entries) => [...entries, stateOf(plan)])
+      setHistory((entries) => [...entries, snapshotOf(plan)])
       show(saved)
     })
   }
@@ -493,17 +504,23 @@ function Planning({ initial, onOutdated }: { initial: Plan; onOutdated: () => vo
       </div>
 
       <div className="plan-footer">
-        <p className="hint">
-          {hasOwn ? (
-            <>
+        <div className="plan-hints">
+          {hasOwn && (
+            <p className="hint">
               <span className="plan-dot own" aria-hidden="true" />
               von dir geplant
-            </>
-          ) : (
-            !plan.is_own && 'So schlägt es der Coach vor.'
+            </p>
           )}
-        </p>
-        <div>
+          {plan.held_back.length > 0 ? (
+            <p className="hint">
+              Der Coach plant am {weekdayList(plan.held_back)} nur locker, weil du zuletzt deutlich
+              mehr gelaufen bist.
+            </p>
+          ) : (
+            !plan.is_own && <p className="hint">So schlägt es der Coach vor.</p>
+          )}
+        </div>
+        <div className="plan-actions">
           {history.length > 0 && (
             <button
               type="button"

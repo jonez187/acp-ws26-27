@@ -113,6 +113,8 @@ class Run:
     part_ids: tuple[int, ...] = ()
     # Ursprünglicher Tag eines verschobenen Laufs, siehe app/coach/planned.py (US-33).
     usual_day: date | None = None
+    # Lockerer Lauf zusätzlich zu den üblichen, auch ohne Planung (rhythm.with_extra_runs).
+    is_extra: bool = False
 
     @property
     def parts(self) -> int:
