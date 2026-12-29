@@ -16,6 +16,7 @@ from app.activity_import.fit import parse_fit
 from app.activity_import.route import route_from_details
 from app.activity_import.types import ImportFileError, ParsedActivity
 from app.activity_import.xml_formats import parse_gpx, parse_tcx
+from app.best_times import best_times_from_details
 from app.models import Activity, ActivityDetailsRecord
 from app.schemas import ImportResult
 
@@ -109,6 +110,7 @@ def _save(session: Session, filename: str, parsed: list[ParsedActivity]) -> Impo
             activity.route = route_from_details(data)
             activity.effort = effort_from_details(data)
             activity.elevation_gain_m = elevation_gain(data)
+            activity.best_times = best_times_from_details(data)
             session.flush()
             details_added = True
     session.commit()

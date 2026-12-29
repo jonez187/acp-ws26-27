@@ -6,11 +6,12 @@ from sqlalchemy.orm import Session
 from app.activity_detail import elevation_gain
 from app.activity_import.effort import EFFORT_VERSION, effort_from_details
 from app.activity_import.route import route_from_details
+from app.best_times import BEST_TIMES_VERSION, best_times_from_details
 from app.models import Activity, ActivityDetailsRecord
 
 
 def fill_missing_values(engine: Engine) -> None:
-    """Berechnet fehlende Streckenformen, Anstrengung und Höhenmeter aus den Messpunkten.
+    """Berechnet fehlende Streckenformen, Anstrengung, Höhenmeter und Bestzeiten.
 
     Läufe ganz ohne Höhe, z. B. auf dem Laufband, werden bei jedem Start noch einmal
     geprüft. Das sind wenige und es geht schnell.
@@ -25,6 +26,8 @@ def fill_missing_values(engine: Engine) -> None:
                     Activity.elevation_gain_m.is_(null()),
                     func.coalesce(func.json_extract(Activity.effort, "$.version"), 0)
                     != EFFORT_VERSION,
+                    func.coalesce(func.json_extract(Activity.best_times, "$.version"), 0)
+                    != BEST_TIMES_VERSION,
                 )
             )
         )
@@ -33,4 +36,5 @@ def fill_missing_values(engine: Engine) -> None:
             activity.route = route_from_details(details.data)
             activity.effort = effort_from_details(details.data)
             activity.elevation_gain_m = elevation_gain(details.data)
+            activity.best_times = best_times_from_details(details.data)
         session.commit()

@@ -26,11 +26,45 @@ export type ProgressWeek = {
   zone_seconds: number[] | null
 }
 
+export type BestDistance =
+  | '400m'
+  | 'half_mi'
+  | '1k'
+  | '1mi'
+  | '2mi'
+  | '5k'
+  | '10k'
+  | 'half'
+  | '30k'
+  | 'marathon'
+  | '50k'
+
+/** Schnellster Abschnitt eines Laufs über eine Distanz, Pausen zählen mit. */
+export type BestEntry = {
+  activity_id: number
+  start_time: string
+  seconds: number
+  /** Aus GPS-Punkten geschätzt, z. B. bei GPX. */
+  distance_estimated: boolean
+}
+
+/** Bestzeiten über eine Distanz (US-23). */
+export type DistanceBests = {
+  distance: BestDistance
+  distance_m: number
+  /** Höchstens drei, die schnellste zuerst. */
+  best: BestEntry[]
+  /** Die Zeiten aller Läufe, der älteste zuerst. */
+  runs: BestEntry[]
+}
+
 export type Progress = {
   today: string
   /** Vom ersten Lauf bis zur laufenden Woche, mindestens zwölf. Die älteste zuerst. */
   weeks: ProgressWeek[]
   zones: Zones | null
+  /** Nur Distanzen, die schon gelaufen wurden, die kürzeste zuerst. */
+  best_times: DistanceBests[]
 }
 
 export function fetchProgress(signal: AbortSignal): Promise<Progress> {

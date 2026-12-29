@@ -16,6 +16,7 @@ import {
   type TodayContent,
 } from '../api/today'
 import LastRun from '../components/LastRun'
+import NewBestLink from '../components/NewBestLink'
 import ProposalCard from '../components/ProposalCard'
 import RecommendationFeedback from '../components/RecommendationFeedback'
 import SessionCard from '../components/SessionCard'
@@ -131,6 +132,7 @@ function Content(props: ContentProps) {
           <div className="section-header">
             <h2 id="last-heading">Dein letzter Lauf</h2>
           </div>
+          {content.new_best && <NewBestLink best={content.new_best} />}
           <LastRun activity={lastActivity} run={lastRun} parts={lastParts} />
         </section>
       )}

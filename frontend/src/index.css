@@ -1834,6 +1834,50 @@ fieldset.plain,
   background: var(--raised);
 }
 
+/* Neue Bestzeit im letzten Lauf (US-23) */
+.new-best {
+  display: flex;
+  align-items: center;
+  gap: 4px 18px;
+  margin-bottom: 10px;
+  padding: 14px 24px;
+  border-radius: 20px;
+  line-height: 1.3;
+  color: var(--deep);
+  text-decoration: none;
+  background: var(--text);
+}
+
+.new-best:hover {
+  background: #fff;
+}
+
+.new-best-time {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--display);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.new-best-others {
+  display: block;
+}
+
+.new-best-gain {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .new-best {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 14px 18px;
+  }
+}
+
 .last-run .activity-title {
   display: flex;
   flex-direction: column;
@@ -2400,6 +2444,196 @@ fieldset.plain,
 
 .kind-tag.long {
   --kind: var(--long);
+}
+
+/* Medaillen für die drei besten Zeiten (US-23) */
+.medal,
+.best-chart-medal {
+  --light: #fff0b8;
+  --mid: #f2c33f;
+  --dark: #c78a16;
+  --edge: #a86f0e;
+  --ink: #5c3a00;
+}
+
+.medal {
+  flex: none;
+  display: block;
+}
+
+.medal.silver,
+.best-chart-medal.silver {
+  --light: #ffffff;
+  --mid: #cfd8db;
+  --dark: #93a3a9;
+  --edge: #74858b;
+  --ink: #34434a;
+}
+
+.medal.bronze,
+.best-chart-medal.bronze {
+  --light: #f8cfa9;
+  --mid: #d28a55;
+  --dark: #9d5a2c;
+  --edge: #7d431d;
+  --ink: #4a2107;
+}
+
+.medal-light {
+  stop-color: var(--light);
+}
+
+.medal-mid {
+  stop-color: var(--mid);
+}
+
+.medal-dark {
+  stop-color: var(--dark);
+}
+
+.medal-edge {
+  fill: var(--edge);
+}
+
+.medal-groove {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 0.9;
+  opacity: 0.6;
+}
+
+.medal-ribbon {
+  fill: #ec6a4f;
+}
+
+.medal-ribbon-back {
+  fill: #b9452d;
+}
+
+.medal-stripe {
+  fill: #f4f1e8;
+}
+
+.medal text {
+  font-family: var(--display);
+  font-size: 11.5px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.run-medals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-medals button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 16px 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.run-medals button:hover {
+  background: var(--raised);
+}
+
+.run-medals button[aria-pressed='true'] {
+  color: var(--deep);
+  background: var(--text);
+}
+
+/* Die schnellsten Abschnitte des Laufs, ein Tipp markiert sie oben. */
+.run-bests ul {
+  margin: 10px -14px -12px;
+  padding: 0;
+  list-style: none;
+}
+
+.run-bests li + li {
+  border-top: 1px solid var(--line);
+}
+
+.run-bests button {
+  display: grid;
+  grid-template-columns: 1fr 5.5em 6em 28px;
+  align-items: center;
+  gap: 0 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  color: var(--text);
+  background: none;
+  cursor: pointer;
+}
+
+.run-bests button:hover {
+  background: var(--raised);
+}
+
+.run-bests button[aria-pressed='true'] {
+  color: var(--deep);
+  background: var(--text);
+}
+
+.run-bests strong,
+.run-best-pace {
+  text-align: end;
+}
+
+.run-best-pace {
+  color: var(--muted);
+}
+
+.run-best-gain {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--ok);
+}
+
+.run-bests button[aria-pressed='true'] .run-best-gain {
+  color: inherit;
+}
+
+.run-bests button[aria-pressed='true'] .run-best-pace {
+  color: inherit;
+}
+
+@media (max-width: 560px) {
+  .run-bests button {
+    grid-template-columns: 1fr auto 4.6em 28px;
+    gap: 0 10px;
+  }
+
+  .run-best-gain {
+    white-space: nowrap;
+  }
+
+  .run-best-gain::before {
+    content: '−' / '';
+  }
+
+  .run-best-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* Kennzahlen wie auf einer Anzeigetafel, ohne Kästen. */
@@ -3454,6 +3688,379 @@ fieldset.plain,
 
 .week-history {
   margin-top: 20px;
+}
+
+/* Bestzeiten (US-23): oben die Distanzen zur Wahl, darunter Treppchen und Verlauf. */
+.best-times {
+  /* Innenabstand der Karte, für die Bahn bis an den Rand. */
+  --card-x: 32px;
+  margin-top: 20px;
+}
+
+@media (max-width: 560px) {
+  .best-times {
+    --card-x: 20px;
+  }
+}
+
+/* Die Distanzen als Halt an einer Bahnlinie. Die Bahn rutscht, gewählt ist die Mitte. */
+.distance-track {
+  --stop: 124px;
+  position: relative;
+  display: flex;
+  /* Bis an den Rand der Karte. */
+  margin: 0 calc(-1 * var(--card-x));
+  padding-inline: calc(50% + var(--card-x) - var(--stop) / 2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  user-select: none;
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 calc(100% - 13px) / 100%
+    2px no-repeat;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 min(22%, 140px),
+    #000 calc(100% - min(22%, 140px)),
+    transparent
+  );
+}
+
+/* Solange die Maus zieht und bis die Bahn wieder steht, rastet nichts ein. */
+.distance-track.is-dragged {
+  scroll-snap-type: none;
+}
+
+.distance-track.is-dragged button {
+  cursor: grabbing;
+}
+
+.distance-track button {
+  position: relative;
+  flex: none;
+  width: var(--stop);
+  padding: 24px 0 36px;
+  border: 0;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+  scroll-snap-align: center;
+}
+
+.distance-track button::after {
+  content: '';
+  position: absolute;
+  bottom: 7px;
+  left: calc(50% - 7px);
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.distance-stop {
+  display: grid;
+  justify-items: center;
+  transform-origin: 50% 100%;
+  transition: transform 0.25s var(--ease-out);
+}
+
+.distance-stop strong {
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.distance-track button:hover,
+.distance-track button[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.distance-track button[aria-pressed='true'] .distance-stop {
+  transform: scale(1.4);
+}
+
+.distance-track button:focus-visible {
+  border-radius: 12px;
+  outline-offset: -3px;
+}
+
+.distance-runner {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.distance-runner::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 14px);
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 4px solid var(--surface);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.distance-runner.ready {
+  transition: transform 0.2s var(--ease-out);
+}
+
+.best-detail {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) 7fr;
+  align-items: end;
+  gap: 28px 44px;
+  margin-top: 28px;
+}
+
+.best-detail.is-single {
+  grid-template-columns: minmax(300px, 380px);
+}
+
+/* Siegertreppchen auf einer Bahnlinie: 2, 1, 3. */
+.podium {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  border-bottom: 3px solid var(--text);
+  list-style: none;
+}
+
+.podium li {
+  position: relative;
+  grid-row: 1;
+  animation: podium-rise 0.42s var(--ease-out) both;
+}
+
+.podium .step-1 {
+  grid-column: 2;
+  animation-delay: 0.12s;
+}
+
+.podium .step-2 {
+  grid-column: 1;
+  animation-delay: 0.06s;
+}
+
+.podium .step-3 {
+  grid-column: 3;
+}
+
+@keyframes podium-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podium li {
+    animation: none;
+  }
+}
+
+.podium a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.podium .medal {
+  margin-bottom: 8px;
+}
+
+.podium-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 92px;
+  padding: 12px 4px;
+  border-radius: 8px 8px 0 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  color: var(--muted);
+  background: var(--raised);
+  transition: background-color 0.15s ease;
+}
+
+.podium .step-2 .podium-step {
+  min-height: 116px;
+}
+
+.podium .step-1 .podium-step {
+  min-height: 148px;
+}
+
+.podium a:hover .podium-step {
+  background: #2f6759;
+}
+
+.podium-step strong {
+  font-family: var(--display);
+  font-size: 1.3rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.podium .step-1 strong {
+  font-size: 1.7rem;
+}
+
+.podium-step small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+@media (max-width: 400px) {
+  .podium-step small {
+    display: block;
+    line-height: 1;
+    text-align: center;
+  }
+}
+
+@media (max-width: 350px) {
+  .distance-track {
+    --stop: 108px;
+  }
+
+  .podium-step strong {
+    font-size: 1.1rem;
+  }
+
+  .podium .step-1 strong {
+    font-size: 1.4rem;
+  }
+}
+
+.best-chart-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  min-height: 2em;
+  margin: 0 0 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.best-chart-readout strong,
+.best-chart-readout a {
+  font-family: var(--display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.best-chart-readout a {
+  text-underline-offset: 4px;
+}
+
+.best-chart-plot {
+  border-radius: 10px;
+}
+
+.best-chart svg {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+/* Blau wie die Pace im Lauf, die drei besten mit ihren Medaillen. */
+.best-chart-line {
+  fill: none;
+  stroke: #62b2ec;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.best-chart-shade {
+  stop-color: #62b2ec;
+  stop-opacity: 0.28;
+}
+
+.best-chart-shade-end {
+  stop-color: #62b2ec;
+  stop-opacity: 0;
+}
+
+.best-chart-run {
+  fill: #62b2ec;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.best-chart-selected {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+/* Eine Bestzeit, die älter ist als der gezeigte Zeitraum. */
+.best-chart-record line {
+  stroke: #f2c33f;
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+
+.best-chart-grid line {
+  stroke: var(--line);
+}
+
+.best-chart text {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--muted);
+}
+
+.best-chart-medal {
+  pointer-events: none;
+}
+
+.best-chart .best-chart-medal text {
+  font-family: var(--display);
+  font-size: 10px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.best-chart-medal circle {
+  fill: var(--mid);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+
+@media (max-width: 820px) {
+  .best-detail,
+  .best-detail.is-single {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .week-history h2 {

@@ -1,5 +1,6 @@
 import type { Activity } from './activities'
 import { requestJson } from './client'
+import type { BestDistance } from './progress'
 
 /** short ist ein lockerer, kurzer Lauf. */
 export type SessionKind = 'rest' | 'short' | 'easy' | 'long' | 'hard'
@@ -123,6 +124,15 @@ export type Pause = {
   can_change: boolean
 }
 
+/** Verbesserte Bestzeit im letzten Lauf, bei mehreren die über die längste Distanz (US-23). */
+export type NewBest = {
+  activity_id: number
+  distance: BestDistance
+  seconds: number
+  improvement_s: number
+  others: number
+}
+
 export type TodayContent = {
   today: string
   /** Tag der Empfehlung: heute, nach einem heutigen Lauf morgen. */
@@ -154,6 +164,7 @@ export type TodayContent = {
   /** Ob nach Sonntag schon etwas selbst geplant ist. */
   has_later_plan: boolean
   last_run: RunSummary
+  new_best: NewBest | null
   /** Die Läufe aus used_runs und last_run mit Namen und Streckenform. */
   activities: Activity[]
 }
