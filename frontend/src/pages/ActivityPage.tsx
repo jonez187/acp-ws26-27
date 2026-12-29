@@ -1,12 +1,14 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { forgetOpened, rememberDeleted, rememberOpened } from '../activityList'
 import { deleteActivity, fetchActivity, type Activity, type ActivityDetail } from '../api/activities'
 import { HttpError } from '../api/client'
+import type { BestDistance } from '../api/progress'
 import type { Intervals } from '../api/today'
 import ActivityName from '../components/ActivityName'
 import ConfirmDelete from '../components/ConfirmDelete'
 import MetricChart from '../components/MetricChart'
 import RouteView from '../components/RouteView'
+import { RunBests, RunMedals } from '../components/RunBests'
 import SplitsTable from '../components/SplitsTable'
 import Toggle from '../components/Toggle'
 import {
@@ -18,7 +20,7 @@ import {
   formatWeekdayTime,
 } from '../format'
 import { availableMetrics, METRICS, type Metric } from '../metrics'
-import { activityHref, hrefFor, navigateTo, openedFrom, type Route } from '../routing'
+import { activityHref, hrefFor, navigateTo, openedBest, openedFrom, type Route } from '../routing'
 import { RUN_KINDS } from '../sessions'
 import { nameByTimeOfDay } from '../weeks'
 import Skeleton from '../components/Skeleton'
@@ -120,9 +122,39 @@ type DetailProps = {
 function Detail({ detail, onRenamed }: DetailProps) {
   const { activity, samples } = detail
   const metrics = availableMetrics(samples)
-  const [metric, setMetric] = useState<Metric | undefined>(metrics[0])
+  // Von einer Bestzeit aus geöffnet, ist ihr Abschnitt schon markiert (US-23).
+  const [marked, setMarked] = useState(
+    () => detail.best_times.find((best) => best.distance === openedBest())?.distance ?? null,
+  )
+  const [metric, setMetric] = useState<Metric | undefined>(
+    marked && metrics.includes('pace') ? 'pace' : metrics[0],
+  )
   const [cursor, setCursor] = useState<number | null>(null)
   const [range, setRange] = useState<[number, number] | null>(null)
+  const markedBest = detail.best_times.find((best) => best.distance === marked)
+  // Ein Split unter der Maus geht vor.
+  const highlight: [number, number] | null =
+    range ??
+    (markedBest ? [markedBest.start_m, markedBest.start_m + markedBest.distance_m] : null)
+
+  const course = useRef<HTMLElement>(null)
+  const isOpenedMarked = useRef(marked !== null)
+  useEffect(() => {
+    if (isOpenedMarked.current) course.current?.scrollIntoView({ block: 'start' })
+  }, [])
+
+  /** Markiert einen Abschnitt oder hebt das auf. Strecke und Diagramm sollen zu sehen sein. */
+  function mark(distance: BestDistance) {
+    if (distance === marked) {
+      setMarked(null)
+      return
+    }
+    setMarked(distance)
+    const top = course.current?.getBoundingClientRect().top ?? 0
+    if (top > -80 && top < window.innerHeight / 2) return
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    course.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  }
   const pauseSeconds = activity.elapsed_time_s - activity.moving_time_s
   // Getrennt aufgezeichnetes Ein- und Auslaufen gehört zur selben Einheit (US-32).
   const others = detail.session_parts.filter((part) => part.id !== activity.id)
@@ -203,6 +235,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
             ))}
           </p>
         )}
+        <RunMedals bests={detail.best_times} marked={marked} onMark={mark} />
       </header>
 
       <dl className="detail-figures">
@@ -219,7 +252,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
       </dl>
 
       {(detail.route_size || metric) && (
-        <section className="card detail-course" aria-labelledby="course-heading">
+        <section ref={course} className="card detail-course" aria-labelledby="course-heading">
           <div className="card-header">
             <h2 id="course-heading">{detail.route_size ? 'Strecke und Verlauf' : 'Verlauf'}</h2>
             {metric && metrics.length > 1 && (
@@ -242,7 +275,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
                 size={detail.route_size}
                 metric={metric}
                 cursor={cursor}
-                highlight={range}
+                highlight={highlight}
               />
             )}
             {metric && (
@@ -253,7 +286,7 @@ function Detail({ detail, onRenamed }: DetailProps) {
                 average={averages[metric] ?? null}
                 climb={metric === 'altitude' ? detail.elevation_gain_m : null}
                 cursor={cursor}
-                highlight={range}
+                highlight={highlight}
                 onCursor={setCursor}
                 // Die Pulskurve in den Farben der Zonen (US-22).
                 zones={metric === 'hr' ? detail.zones : null}
@@ -261,6 +294,10 @@ function Detail({ detail, onRenamed }: DetailProps) {
             )}
           </div>
         </section>
+      )}
+
+      {detail.best_times.length > 0 && (
+        <RunBests bests={detail.best_times} marked={marked} onMark={mark} />
       )}
 
       <HeartZones detail={detail} />

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { BestDistance } from './api/progress'
 
 /** Hauptseiten in der Reihenfolge der Navigation. */
 export const NAV_ITEMS = [
@@ -20,10 +21,15 @@ export function hrefFor(route: Route, section?: string): string {
 
 /**
  * Ein Lauf im Detail, z. B. #/aktivitaeten/12 (US-07). Mit from führt "Zurück" dorthin statt
- * zu allen Aktivitäten, z. B. #/aktivitaeten/12/fortschritt.
+ * zu allen Aktivitäten, z. B. #/aktivitaeten/12/fortschritt. Mit best ist der Abschnitt einer
+ * Bestzeit schon markiert, z. B. #/aktivitaeten/12/heute/5k (US-23).
  */
-export function activityHref(id: number, from?: 'fortschritt' | 'heute'): string {
-  return hrefFor('aktivitaeten', from ? `${id}/${from}` : String(id))
+export function activityHref(
+  id: number,
+  from?: 'fortschritt' | 'heute',
+  best?: BestDistance,
+): string {
+  return hrefFor('aktivitaeten', [id, from, from && best].filter(Boolean).join('/'))
 }
 
 /** Die nächsten 7 Tage planen (US-33). */
@@ -47,6 +53,11 @@ export function takePlanning(): boolean {
 /** Von wo ein Lauf geöffnet wurde, siehe activityHref. */
 export function openedFrom(): string | undefined {
   return hashParts()[2] || undefined
+}
+
+/** Welche Bestzeit markiert sein soll, siehe activityHref. */
+export function openedBest(): string | undefined {
+  return hashParts()[3] || undefined
 }
 
 export function navigateTo(route: Route): void {

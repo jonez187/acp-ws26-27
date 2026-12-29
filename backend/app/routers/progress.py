@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
+from app.best_times import rank
 from app.clock import get_now
 from app.coach.training import (
     Intervals,
@@ -19,7 +20,13 @@ from app.database import SessionDep
 from app.models import PROFILE_ID, Activity, PlannedWorkout, Profile
 from app.progress import build_weeks
 from app.routers.profile import zones_data, zones_of
-from app.schemas import ActivityData, ProgressData, ProgressRunData, ProgressWeekData
+from app.schemas import (
+    ActivityData,
+    DistanceBestsData,
+    ProgressData,
+    ProgressRunData,
+    ProgressWeekData,
+)
 
 router = APIRouter(prefix="/api/progress", tags=["progress"])
 
@@ -44,6 +51,7 @@ def read_progress(session: SessionDep, now: Annotated[datetime, Depends(get_now)
     return ProgressData(
         today=now.astimezone().date(),
         zones=zones_data(zones),
+        best_times=[DistanceBestsData.model_validate(item) for item in rank(activities)],
         weeks=[
             ProgressWeekData(
                 start=week.start,

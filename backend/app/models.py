@@ -97,6 +97,12 @@ class Activity(Base):
     # nicht berechnet oder keine Messpunkte.
     effort: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
 
+    # Schnellste Abschnitte über feste Distanzen, siehe app/best_times.py (US-23). None: noch
+    # nicht berechnet oder keine Messpunkte.
+    best_times: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), default=None
+    )
+
     @property
     def title(self) -> str | None:
         return self.custom_name or self.name

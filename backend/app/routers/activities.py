@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.activity_detail import build_detail
 from app.activity_import.service import import_upload
 from app.activity_import.types import clean_name
+from app.best_times import bests_in_run, rank
 from app.clock import get_now
 from app.coach.training import (
     Intervals,
@@ -37,6 +38,7 @@ from app.schemas import (
     ActivityUpdate,
     ImportResult,
     IntervalsData,
+    RunBestData,
 )
 
 router = APIRouter(prefix="/api/activities", tags=["activities"])
@@ -138,6 +140,9 @@ def read_activity(activity_id: int, session: SessionDep, now: NowDep) -> Activit
         elevation_loss_m=detail.elevation_loss_m,
         zones=zones_data(zones),
         zone_seconds=run_zone_seconds(zones, activity),
+        best_times=[
+            RunBestData.model_validate(best) for best in bests_in_run(rank(stored), activity_id)
+        ],
     )
 
 

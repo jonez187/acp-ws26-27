@@ -13,7 +13,7 @@ Dazu werden Trainingsdaten importiert, ausgewertet und für individuelle Trainin
 - **Import** von Läufen aus FIT-, GPX- und TCX-Dateien (auch als ZIP oder GZ) oder direkt aus Garmin Connect
 - **Heute:** Empfehlung für die nächste Einheit mit Begründung, Rückmeldung zum Tag, Hinweis an den Coach (mit KI) und Vorschau auf die Woche
 - **Aktivitäten:** alle Läufe mit Suche und Detailseite (Strecke, auf Wunsch auf einer echten Karte, Verläufe, Splits)
-- **Fortschritt:** Trainingsumfang pro Woche
+- **Fortschritt:** Trainingsumfang pro Woche und Bestzeiten von 400 m bis 50 km
 - **Profil:** Ziel, maximale Herzfrequenz, KI, Garmin und Daten löschen
 
 ## Technologie

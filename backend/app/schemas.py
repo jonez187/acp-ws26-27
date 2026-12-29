@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from app.activity_import.types import MAX_NAME_LENGTH
+from app.best_times import BestDistance
 from app.coach.choices import MAX_TEXT_LENGTH as MAX_NOTE_LENGTH
 from app.coach.planned import PlanKind
 from app.coach.rules import PlanLevel, ProposalChoice, ProposalKind, Reaction, RuleId, SessionKind
@@ -144,6 +145,22 @@ class PauseData(BaseModel):
     duration_s: float
 
 
+class RunBestData(BaseModel):
+    """Schnellster Abschnitt eines Laufs über eine Distanz, siehe app/best_times.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    distance: BestDistance
+    seconds: int
+    # Wo der Abschnitt im Lauf beginnt und wie lang er ist.
+    start_m: float
+    distance_m: float
+    # 1 bis 3, wenn die Zeit zu den besten gehört.
+    rank: int | None
+    # Bei einer Bestzeit: wie viel schneller als die davor, null bei der ersten.
+    improvement_s: int | None
+
+
 class ActivityDetailData(BaseModel):
     """Ein Lauf im Detail (US-07). Fehlt etwas in den Messpunkten, ist es None oder leer."""
 
@@ -167,6 +184,8 @@ class ActivityDetailData(BaseModel):
     avg_cadence_spm: int | None
     elevation_gain_m: float | None
     elevation_loss_m: float | None
+    # Die schnellsten Abschnitte dieses Laufs, die kürzeste Distanz zuerst (US-23).
+    best_times: list[RunBestData]
 
 
 class ActivityUpdate(BaseModel):
@@ -198,11 +217,48 @@ class ProgressWeekData(BaseModel):
     zone_seconds: list[float] | None = None
 
 
+class BestEntryData(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    activity_id: int
+    start_time: datetime
+    seconds: int
+    # Aus GPS-Punkten geschätzt, z. B. bei GPX.
+    distance_estimated: bool
+
+
+class DistanceBestsData(BaseModel):
+    """Bestzeiten über eine Distanz (US-23), siehe app/best_times.py."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    distance: BestDistance
+    distance_m: float
+    # Höchstens drei, die schnellste zuerst.
+    best: list[BestEntryData]
+    # Die Zeiten aller Läufe, der älteste zuerst.
+    runs: list[BestEntryData]
+
+
+class NewBestData(BaseModel):
+    """Verbesserte Bestzeit im letzten Lauf, bei mehreren die über die längste Distanz."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    activity_id: int
+    distance: BestDistance
+    seconds: int
+    improvement_s: int
+    others: int
+
+
 class ProgressData(BaseModel):
     today: date
     # Vom ersten Lauf bis zur laufenden Woche, mindestens zwölf. Die älteste zuerst.
     weeks: list[ProgressWeekData]
     zones: ZonesData | None = None
+    # Nur Distanzen, die schon gelaufen wurden, die kürzeste zuerst.
+    best_times: list[DistanceBestsData]
 
 
 class IntervalsData(BaseModel):
@@ -406,6 +462,8 @@ class TodayContent(BaseModel):
     # Rhythmus und bei zu wenig Daten.
     preview: list[PreviewDayData]
     last_run: RunSummaryData
+    # Ob er eine frühere Bestzeit verbessert hat (US-23), sonst null.
+    new_best: NewBestData | None
     # Ob sich die nächsten Tage planen lassen, und ob nach Sonntag schon etwas geplant ist (US-33).
     can_plan: bool
     has_later_plan: bool

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { fetchProgress, type Progress } from '../api/progress'
+import BestTimes from '../components/BestTimes'
 import WeekHistory from '../components/WeekHistory'
 import WeekView from '../components/WeekView'
 import { formatWeekRange } from '../format'
@@ -11,7 +12,7 @@ import TrackMark from '../components/TrackMark'
 
 type LoadState = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; progress: Progress }
 
-/** Wochen zum Blättern und der Verlauf über zwölf Wochen (US-14). */
+/** Wochen zum Blättern, der Verlauf über zwölf Wochen (US-14) und Bestzeiten (US-23). */
 function ProgressPage() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -105,7 +106,7 @@ function ProgressPage() {
   return (
     <>
       <h1>Fortschritt</h1>
-      <p className="subtitle">Deine Wochen im Überblick und wie sich dein Umfang entwickelt.</p>
+      <p className="subtitle">Deine Wochen, dein Umfang und deine Bestzeiten.</p>
       <div ref={weekRef} className="progress-week">
         <WeekView
           week={week}
@@ -122,6 +123,7 @@ function ProgressPage() {
         />
       </div>
       <WeekHistory weeks={weeks} selected={index} onSelect={selectFromChart} />
+      <BestTimes bests={state.progress.best_times} today={today} />
     </>
   )
 }

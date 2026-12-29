@@ -1,5 +1,6 @@
 import { request, requestJson } from './client'
 import type { Zones } from './profile'
+import type { BestDistance } from './progress'
 import type { Intervals, RunKind } from './today'
 
 export type ImportStatus = 'imported' | 'imported_with_note' | 'skipped' | 'error'
@@ -134,6 +135,19 @@ export type Segment = {
 
 export type Pause = { distance_m: number; duration_s: number }
 
+/** Schnellster Abschnitt eines Laufs über eine Distanz (US-23). */
+export type RunBest = {
+  distance: BestDistance
+  seconds: number
+  /** Wo der Abschnitt im Lauf beginnt und wie lang er ist. */
+  start_m: number
+  distance_m: number
+  /** 1 bis 3, wenn die Zeit zu den drei besten gehört. */
+  rank: number | null
+  /** Bei einer Bestzeit: wie viel schneller als die davor, null bei der ersten. */
+  improvement_s: number | null
+}
+
 export type ActivityDetail = {
   activity: Activity
   kind: RunKind
@@ -157,6 +171,8 @@ export type ActivityDetail = {
   zones: Zones | null
   /** Sekunden pro Zone, Zone 1 zuerst. null ohne Zonen oder ohne Puls. */
   zone_seconds: number[] | null
+  /** Die schnellsten Abschnitte dieses Laufs, die kürzeste Distanz zuerst. */
+  best_times: RunBest[]
 }
 
 /** Ein Lauf im Detail (US-07). Wirft auch, wenn es ihn nicht gibt. */

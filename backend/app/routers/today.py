@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.ai_client import describe_error
+from app.best_times import new_best, rank
 from app.coach import choices, explanation, note_ai
 from app.coach.choices import Note
 from app.coach.pauses import SickPause
@@ -44,6 +45,7 @@ from app.schemas import (
     FeedbackData,
     FeedbackRequest,
     FitDecision,
+    NewBestData,
     NoteRequest,
     NoteResult,
     ProposalDecision,
@@ -470,12 +472,15 @@ def _today(session: Session, now: datetime) -> TodayData:
 
     shown = {run.id for run in (*today.used_runs, today.last_run)} | set(today.last_run.part_ids)
     feedback = session.get(DayFeedback, today.day)
+    last_ids = {today.last_run.id, *today.last_run.part_ids}
+    improved = new_best(rank(activities.values()), last_ids)
     return TodayData(
         content=TodayContent(
             **vars(today),
             proposal=today.recommendation.proposal,
             recommendation_key=_key(today),
             feedback=FeedbackData.model_validate(feedback) if feedback else None,
+            new_best=NewBestData.model_validate(improved) if improved else None,
             # Namen und Streckenform für die Anzeige, ohne dass die Regeln sie kennen.
             activities=[ActivityData.model_validate(activities[id]) for id in sorted(shown)],
         )
